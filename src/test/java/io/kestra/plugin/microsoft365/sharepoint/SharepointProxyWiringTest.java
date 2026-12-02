@@ -39,4 +39,18 @@ class SharepointProxyWiringTest {
             assertGraphCallsGoThroughProxy(task.connection(runContext).createClient(runContext), proxy, graph);
         }
     }
+
+    @Test
+    void sharepointTokenCallsUseTheProxy() throws Exception {
+        var client = new ProxyTestHelper.RecordingHttpClient();
+        var task = Delete.builder()
+            .tenantId(Property.ofValue("tenant"))
+            .clientId(Property.ofValue("client"))
+            .clientSecret(Property.ofValue("secret"))
+            .siteId(Property.ofValue("site"))
+            .build();
+
+        var runContext = runContextFactory.of();
+        ProxyTestHelper.assertTokenCallsUse(client, task.connection(runContext).credential(runContext, ProxyTestHelper.proxyUsing(client)));
+    }
 }

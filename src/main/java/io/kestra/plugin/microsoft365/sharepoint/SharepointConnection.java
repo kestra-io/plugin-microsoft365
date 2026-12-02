@@ -13,6 +13,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.util.Objects;
+import java.util.Optional;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.plugin.microsoft365.ProxySupport;
 
@@ -63,20 +64,23 @@ public class SharepointConnection {
     @PluginProperty(group = "connection")
     private ProxyConfiguration proxy;
 
-    public GraphServiceClient createClient(RunContext runContext) throws Exception{
-        String rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
-        String rClientId = runContext.render(clientId).as(String.class).orElseThrow();
-        String rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
+    public GraphServiceClient createClient(RunContext runContext) throws Exception {
         var rProxy = ProxySupport.render(runContext, proxy);
-        ClientSecretCredential clientSecretCredential = ProxySupport.withProxy(new ClientSecretCredentialBuilder()
+        var scopes = new String[] { "https://graph.microsoft.com/.default" };
+
+        return ProxySupport.graphClient(credential(runContext, rProxy), rProxy, scopes);
+    }
+
+    ClientSecretCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws Exception {
+        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
+        var rClientId = runContext.render(clientId).as(String.class).orElseThrow();
+        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
+
+        return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
             .clientId(rClientId)
             .clientSecret(rClientSecret)
             .tenantId(rTenantId), rProxy)
             .build();
-
-        final String[] scopes = new String[] { "https://graph.microsoft.com/.default" };
-
-        return ProxySupport.graphClient(clientSecretCredential, rProxy, scopes);
     }
 
     public String getDriveId(RunContext runContext, GraphServiceClient client) throws Exception {

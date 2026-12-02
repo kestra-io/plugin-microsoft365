@@ -62,24 +62,12 @@ public class GraphResumableUpload {
 
     /**
      * Uploads {@code fileStream} to the session's upload URL in {@code chunkSize} byte ranges, registering the session
-     * for teardown by {@link #kill()} first.
-     */
-    public DriveItem upload(RunContext runContext, UploadSession uploadSession, InputStream fileStream,
-                            long fileSize, long chunkSize, Transfer transfer) throws Exception {
-        return upload(runContext, null, uploadSession, fileStream, fileSize, chunkSize, transfer);
-    }
-
-    /**
-     * Same as {@link #upload(RunContext, UploadSession, InputStream, long, long, Transfer)}, sending the chunk PUTs
-     * (and the session deletion on kill) through {@code proxy} when one is configured.
+     * for teardown by {@link #kill()} first. The chunk PUTs (and the session deletion on kill) go through {@code proxy}
+     * when one is configured.
      */
     public DriveItem upload(RunContext runContext, ProxyConfiguration proxy, UploadSession uploadSession, InputStream fileStream,
                             long fileSize, long chunkSize, Transfer transfer) throws Exception {
-        // requestAdapter is null on purpose: the upload URL is pre-authenticated, and Graph documents that sending an
-        // Authorization header on the chunk PUTs "might result in an HTTP 401 Unauthorized response", so the SDK must
-        // build an anonymous adapter pointed at the upload URL rather than reuse the authenticated Graph client.
-        // See https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession#upload-bytes-to-the-upload-session
-        // Mirrors the adapter the SDK builds for a null one (anonymous, based on the upload URL), but on a proxied client.
+        // Anonymous adapter on the upload URL: Graph rejects an Authorization header on the chunk PUTs. Without a proxy the SDK builds it from null.
         var requestAdapter = ProxySupport.render(runContext, proxy)
             .map(rProxy -> new BaseGraphRequestAdapter(new AnonymousAuthenticationProvider(), uploadSession.getUploadUrl(), ProxySupport.okHttpClient(rProxy)))
             .orElse(null);

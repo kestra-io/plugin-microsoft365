@@ -53,18 +53,20 @@ public abstract class AbstractMicrosoftGraphIdentityConnection extends Task {
     protected ProxyConfiguration proxy;
 
     protected GraphServiceClient createGraphClient(RunContext runContext) throws Exception {
-        String rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
-        String rClientId = runContext.render(clientId).as(String.class).orElseThrow();
-        String rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
-
         var rProxy = ProxySupport.render(runContext, proxy);
-        ClientSecretCredential credential = ProxySupport.withProxy(new ClientSecretCredentialBuilder()
+        return ProxySupport.graphClient(credential(runContext, rProxy), rProxy);
+    }
+
+    protected ClientSecretCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws Exception {
+        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
+        var rClientId = runContext.render(clientId).as(String.class).orElseThrow();
+        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
+
+        return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
             .tenantId(rTenantId)
             .clientId(rClientId)
             .clientSecret(rClientSecret), rProxy)
             .build();
-
-        return ProxySupport.graphClient(credential, rProxy);
     }
 
     protected Optional<String> getUserPrincipalName(RunContext runContext) throws Exception {

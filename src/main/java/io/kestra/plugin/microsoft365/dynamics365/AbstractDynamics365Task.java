@@ -1,5 +1,6 @@
 package io.kestra.plugin.microsoft365.dynamics365;
 
+import com.azure.core.credential.TokenCredential;
 import com.azure.core.credential.TokenRequestContext;
 import com.azure.identity.ClientCertificateCredentialBuilder;
 import com.azure.identity.ClientSecretCredentialBuilder;
@@ -27,6 +28,7 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Optional;
 
 @SuperBuilder
 @ToString
@@ -87,6 +89,11 @@ public abstract class AbstractDynamics365Task extends Task {
      * A fresh token is obtained on every call — no caching between runs.
      */
     protected String getAccessToken(RunContext runContext, String scope) throws IllegalVariableEvaluationException {
+        var tokenContext = new TokenRequestContext().addScopes(scope);
+        return credential(runContext, ProxySupport.render(runContext, this.proxy)).getToken(tokenContext).block().getToken();
+    }
+
+    protected TokenCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws IllegalVariableEvaluationException {
         var rTenantId = runContext.render(this.tenantId).as(String.class).orElseThrow(
             () -> new IllegalArgumentException("tenantId is required for authentication"));
         var rClientId = runContext.render(this.clientId).as(String.class).orElseThrow(
@@ -99,17 +106,13 @@ public abstract class AbstractDynamics365Task extends Task {
             throw new IllegalArgumentException("Only one of clientSecret or pemCertificate may be provided, not both");
         }
 
-        var tokenContext = new TokenRequestContext().addScopes(scope);
-        var rProxy = ProxySupport.render(runContext, this.proxy);
-
         if (StringUtils.isNotBlank(rClientSecret)) {
             runContext.logger().debug("Authentication is using Client Secret Credentials");
             return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
                 .clientId(rClientId)
                 .tenantId(rTenantId)
                 .clientSecret(rClientSecret), rProxy)
-                .build()
-                .getToken(tokenContext).block().getToken();
+                .build();
         }
 
         if (StringUtils.isNotBlank(rPemCertificate)) {
@@ -118,8 +121,7 @@ public abstract class AbstractDynamics365Task extends Task {
                 .clientId(rClientId)
                 .tenantId(rTenantId)
                 .pemCertificate(new ByteArrayInputStream(rPemCertificate.getBytes(StandardCharsets.UTF_8))), rProxy)
-                .build()
-                .getToken(tokenContext).block().getToken();
+                .build();
         }
 
         throw new IllegalArgumentException("Either clientSecret or pemCertificate must be provided for authentication");

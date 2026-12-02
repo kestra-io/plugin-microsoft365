@@ -20,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import io.kestra.core.models.annotations.PluginProperty;
 
@@ -46,11 +47,11 @@ public abstract class AbstractMicrosoft365Trigger extends AbstractTrigger implem
     protected ProxyConfiguration proxy;
 
     protected GraphServiceClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
-        return ProxySupport.graphClient(this.credentials(runContext), ProxySupport.render(runContext, this.proxy));
+        var rProxy = ProxySupport.render(runContext, this.proxy);
+        return ProxySupport.graphClient(this.credentials(runContext, rProxy), rProxy);
     }
 
-    TokenCredential credentials(RunContext runContext) throws IllegalVariableEvaluationException {
-        final var rProxy = ProxySupport.render(runContext, this.proxy);
+    protected TokenCredential credentials(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws IllegalVariableEvaluationException {
         final String tenantId = runContext.render(this.tenantId).as(String.class).orElse(null);
         final String clientId = runContext.render(this.clientId).as(String.class).orElse(null);
         final String clientSecret = runContext.render(this.clientSecret).as(String.class).orElse(null);

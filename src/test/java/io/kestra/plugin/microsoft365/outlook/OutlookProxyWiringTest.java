@@ -52,4 +52,29 @@ class OutlookProxyWiringTest {
             assertGraphCallsGoThroughProxy(trigger.createGraphClient(runContextFactory.of()), proxy, graph);
         }
     }
+
+    @Test
+    void outlookTaskTokenCallsUseTheProxy() throws Exception {
+        var client = new ProxyTestHelper.RecordingHttpClient();
+        var task = Send.builder()
+            .tenantId(Property.ofValue("tenant"))
+            .clientId(Property.ofValue("client"))
+            .clientSecret(Property.ofValue("secret"))
+            .build();
+
+        ProxyTestHelper.assertTokenCallsUse(client, task.credential(runContextFactory.of(), ProxyTestHelper.proxyUsing(client)));
+    }
+
+    @Test
+    void outlookTriggerTokenCallsUseTheProxy() throws Exception {
+        var client = new ProxyTestHelper.RecordingHttpClient();
+        var trigger = MailReceivedTrigger.builder()
+            .id("mail")
+            .tenantId(Property.ofValue("tenant"))
+            .clientId(Property.ofValue("client"))
+            .clientSecret(Property.ofValue("secret"))
+            .build();
+
+        ProxyTestHelper.assertTokenCallsUse(client, trigger.credential(runContextFactory.of(), ProxyTestHelper.proxyUsing(client)));
+    }
 }

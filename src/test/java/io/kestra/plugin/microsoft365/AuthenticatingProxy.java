@@ -33,8 +33,16 @@ public class AuthenticatingProxy implements AutoCloseable {
 
     private final List<String> authenticatedRequests = new CopyOnWriteArrayList<>();
     private final AtomicInteger rejected = new AtomicInteger();
+    private final AtomicInteger openTunnels = new AtomicInteger();
+    private final boolean refuseTunnels;
 
     public AuthenticatingProxy(String username, String password) throws IOException {
+        this(username, password, false);
+    }
+
+    /** With {@code refuseTunnels}, authenticated CONNECTs are recorded then answered 403 instead of reaching the target. */
+    public AuthenticatingProxy(String username, String password, boolean refuseTunnels) throws IOException {
+        this.refuseTunnels = refuseTunnels;
         this.expectedAuthorization = "Basic " + Base64.getEncoder()
             .encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
         this.server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
@@ -48,6 +56,10 @@ public class AuthenticatingProxy implements AutoCloseable {
     /** "METHOD target" of every request that carried the right credentials. */
     public List<String> authenticatedRequests() {
         return authenticatedRequests;
+    }
+
+    public int openTunnelCount() {
+        return openTunnels.get();
     }
 
     public int rejectedCount() {
@@ -111,6 +123,11 @@ public class AuthenticatingProxy implements AutoCloseable {
                 var parts = requestLine.split(" ");
                 authenticatedRequests.add(parts[0] + " " + parts[1]);
 
+                if ("CONNECT".equals(parts[0]) && refuseTunnels) {
+                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                    out.flush();
+                    return;
+                }
                 if ("CONNECT".equals(parts[0])) {
                     tunnel(parts[1], in, out, client);
                 } else {
@@ -144,6 +161,7 @@ public class AuthenticatingProxy implements AutoCloseable {
     private void tunnel(String hostAndPort, InputStream in, OutputStream out, Socket client) throws IOException {
         var separator = hostAndPort.lastIndexOf(':');
         try (var upstream = new Socket(hostAndPort.substring(0, separator), Integer.parseInt(hostAndPort.substring(separator + 1)))) {
+            openTunnels.incrementAndGet();
             out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
             out.flush();
 
@@ -166,6 +184,8 @@ public class AuthenticatingProxy implements AutoCloseable {
                 pump.get();
             } catch (IOException | InterruptedException | java.util.concurrent.ExecutionException ignored) {
                 // tunnel closed
+            } finally {
+                openTunnels.decrementAndGet();
             }
         }
     }

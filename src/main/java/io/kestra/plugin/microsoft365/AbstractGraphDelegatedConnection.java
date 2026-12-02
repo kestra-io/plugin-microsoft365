@@ -14,6 +14,8 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Optional;
+
 @SuperBuilder
 @ToString
 @EqualsAndHashCode
@@ -47,7 +49,7 @@ public abstract class AbstractGraphDelegatedConnection extends AbstractGraphConn
     protected Property<String> password;
 
     @Override
-    protected TokenCredential credentials(RunContext runContext) throws IllegalVariableEvaluationException {
+    protected TokenCredential credentials(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws IllegalVariableEvaluationException {
         final String username = runContext.render(this.username).as(String.class).orElse(null);
         final String password = runContext.render(this.password).as(String.class).orElse(null);
 
@@ -59,7 +61,6 @@ public abstract class AbstractGraphDelegatedConnection extends AbstractGraphConn
                 throw new IllegalArgumentException("tenantId and clientId are required for authentication");
             }
 
-            final var rProxy = ProxySupport.render(runContext, this.proxy);
             runContext.logger().info("Authentication is using Username/Password (delegated) Credentials");
             return ProxySupport.withProxy(new UsernamePasswordCredentialBuilder()
                 .clientId(clientId)
@@ -69,6 +70,6 @@ public abstract class AbstractGraphDelegatedConnection extends AbstractGraphConn
                 .build();
         }
 
-        return super.credentials(runContext);
+        return super.credentials(runContext, rProxy);
     }
 }

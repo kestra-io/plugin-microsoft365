@@ -28,7 +28,7 @@ class AbstractGraphDelegatedConnectionTest {
     // `credentials` is an implementation detail of AbstractGraphConnection/AbstractGraphDelegatedConnection, not part
     // of the public task contract. Reflection lets the test assert branch selection without exposing it.
     private static TokenCredential invokeCredentials(AbstractGraphDelegatedConnection task, RunContext runContext) throws Exception {
-        Method credentialsMethod = AbstractGraphDelegatedConnection.class.getDeclaredMethod("credentials", RunContext.class);
+        Method credentialsMethod = AbstractGraphConnection.class.getDeclaredMethod("credentials", RunContext.class);
         credentialsMethod.setAccessible(true);
         return (TokenCredential) credentialsMethod.invoke(task, runContext);
     }
