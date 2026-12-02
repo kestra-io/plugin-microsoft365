@@ -9,7 +9,19 @@ import io.kestra.core.runners.RunContext;
 import com.azure.core.credential.TokenCredential;
 import com.azure.core.credential.TokenRequestContext;
 
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
+import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+
+import java.io.StringWriter;
+import java.math.BigInteger;
 import java.net.Proxy;
+import java.security.KeyPairGenerator;
+import java.time.Instant;
+import java.util.Date;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -79,5 +91,26 @@ public final class ProxyTestHelper {
 
             assertThat(proxy.attemptedRequests(), hasItem("CONNECT login.microsoftonline.com:443"));
         }
+    }
+
+    /** A throwaway self-signed certificate and its private key as one PEM string, generated in memory. */
+    public static String generatePemCertificate() throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var keyPair = generator.generateKeyPair();
+
+        var subject = new X500Name("CN=proxy-test");
+        var now = Instant.now();
+        var certificate = new JcaX509CertificateConverter().getCertificate(new JcaX509v3CertificateBuilder(
+            subject, BigInteger.ONE, Date.from(now.minus(Duration.ofDays(1))), Date.from(now.plus(Duration.ofDays(1))),
+            subject, keyPair.getPublic()
+        ).build(new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate())));
+
+        var pem = new StringWriter();
+        try (var writer = new JcaPEMWriter(pem)) {
+            writer.writeObject(new JcaPKCS8Generator(keyPair.getPrivate(), null));
+            writer.writeObject(certificate);
+        }
+        return pem.toString();
     }
 }

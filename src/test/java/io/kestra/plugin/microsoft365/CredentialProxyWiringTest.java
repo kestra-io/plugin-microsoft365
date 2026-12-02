@@ -10,8 +10,6 @@ import io.kestra.plugin.microsoft365.teams.adaptivecards.Send;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 import static io.kestra.plugin.microsoft365.ProxyTestHelper.assertTokenCallsUseProxy;
 
@@ -19,10 +17,6 @@ import static io.kestra.plugin.microsoft365.ProxyTestHelper.assertTokenCallsUseP
 class CredentialProxyWiringTest {
     @Inject
     private RunContextFactory runContextFactory;
-
-    private static String pem() throws IOException {
-        return new String(ProxyTestHelper.class.getResourceAsStream("/proxy-test-certificate.pem").readAllBytes(), StandardCharsets.UTF_8);
-    }
 
     private static Delete.DeleteBuilder<?, ?> task() {
         return Delete.builder()
@@ -39,7 +33,7 @@ class CredentialProxyWiringTest {
 
     @Test
     void certificateTokenCallsUseTheProxy() throws Exception {
-        var task = task().pemCertificate(Property.ofValue(pem())).build();
+        var task = task().pemCertificate(Property.ofValue(ProxyTestHelper.generatePemCertificate())).build();
 
         assertTokenCallsUseProxy(runContextFactory.of(), (rc, rProxy) -> task.credentials(rc, rProxy));
     }
@@ -97,7 +91,7 @@ class CredentialProxyWiringTest {
 
     @Test
     void triggerCertificateTokenCallsUseTheProxy() throws Exception {
-        var trigger = (AbstractMicrosoft365Trigger) trigger().pemCertificate(Property.ofValue(pem())).build();
+        var trigger = (AbstractMicrosoft365Trigger) trigger().pemCertificate(Property.ofValue(ProxyTestHelper.generatePemCertificate())).build();
 
         assertTokenCallsUseProxy(runContextFactory.of(), (rc, rProxy) -> trigger.credentials(rc, rProxy));
     }

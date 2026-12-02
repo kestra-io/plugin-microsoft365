@@ -8,7 +8,6 @@ import io.kestra.plugin.microsoft365.dynamics365.businesscentral.TestableListCom
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 
 @KestraTest
 class DynamicsCredentialProxyWiringTest {
@@ -28,7 +27,7 @@ class DynamicsCredentialProxyWiringTest {
 
     @Test
     void certificateTokenCallsUseTheProxy() throws Exception {
-        var pem = new String(ProxyTestHelper.class.getResourceAsStream("/proxy-test-certificate.pem").readAllBytes(), StandardCharsets.UTF_8);
+        var pem = ProxyTestHelper.generatePemCertificate();
         var task = (AbstractDynamics365Task) TestableListCompanies.builder()
             .tenantId(Property.ofValue("tenant"))
             .clientId(Property.ofValue("client"))
