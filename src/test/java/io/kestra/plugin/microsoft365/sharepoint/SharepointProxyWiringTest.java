@@ -42,7 +42,6 @@ class SharepointProxyWiringTest {
 
     @Test
     void sharepointTokenCallsUseTheProxy() throws Exception {
-        var client = new ProxyTestHelper.RecordingHttpClient();
         var task = Delete.builder()
             .tenantId(Property.ofValue("tenant"))
             .clientId(Property.ofValue("client"))
@@ -51,6 +50,6 @@ class SharepointProxyWiringTest {
             .build();
 
         var runContext = runContextFactory.of();
-        ProxyTestHelper.assertTokenCallsUse(client, task.connection(runContext).credential(runContext, ProxyTestHelper.proxyUsing(client)));
+        ProxyTestHelper.assertTokenCallsUseProxy(runContext, (rc, rProxy) -> task.connection(rc).credential(rc, rProxy));
     }
 }

@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -32,6 +33,7 @@ public class AuthenticatingProxy implements AutoCloseable {
     });
 
     private final List<String> authenticatedRequests = new CopyOnWriteArrayList<>();
+    private final List<String> attemptedRequests = new CopyOnWriteArrayList<>();
     private final AtomicInteger rejected = new AtomicInteger();
     private final AtomicInteger openTunnels = new AtomicInteger();
     private final boolean refuseTunnels;
@@ -56,6 +58,11 @@ public class AuthenticatingProxy implements AutoCloseable {
     /** "METHOD target" of every request that carried the right credentials. */
     public List<String> authenticatedRequests() {
         return authenticatedRequests;
+    }
+
+    /** "METHOD target" of every request, whether or not it carried the right credentials. */
+    public List<String> attemptedRequests() {
+        return attemptedRequests;
     }
 
     public int openTunnelCount() {
@@ -111,6 +118,7 @@ public class AuthenticatingProxy implements AutoCloseable {
                 }
                 var body = in.readNBytes(contentLength);
 
+                attemptedRequests.add(requestLine.substring(0, requestLine.lastIndexOf(' ')));
                 if (!expectedAuthorization.equals(authorization)) {
                     rejected.incrementAndGet();
                     out.write(("HTTP/1.1 407 Proxy Authentication Required\r\n"
@@ -142,7 +150,7 @@ public class AuthenticatingProxy implements AutoCloseable {
 
     private void forward(String method, URI target, List<String> headerLines, byte[] body, OutputStream out) throws IOException {
         var port = target.getPort() == -1 ? 80 : target.getPort();
-        try (var upstream = new Socket(target.getHost(), port)) {
+        try (var upstream = new Socket(InetAddress.getLoopbackAddress(), port)) {
             var path = target.getRawPath().isEmpty() ? "/" : target.getRawPath();
             var request = new StringBuilder(method + " " + path
                 + (target.getRawQuery() == null ? "" : "?" + target.getRawQuery()) + " HTTP/1.1\r\n");
@@ -160,7 +168,7 @@ public class AuthenticatingProxy implements AutoCloseable {
 
     private void tunnel(String hostAndPort, InputStream in, OutputStream out, Socket client) throws IOException {
         var separator = hostAndPort.lastIndexOf(':');
-        try (var upstream = new Socket(hostAndPort.substring(0, separator), Integer.parseInt(hostAndPort.substring(separator + 1)))) {
+        try (var upstream = new Socket(InetAddress.getLoopbackAddress(), Integer.parseInt(hostAndPort.substring(separator + 1)))) {
             openTunnels.incrementAndGet();
             out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
             out.flush();
@@ -182,7 +190,7 @@ public class AuthenticatingProxy implements AutoCloseable {
                 in.transferTo(upstream.getOutputStream());
                 upstream.shutdownOutput();
                 pump.get();
-            } catch (IOException | InterruptedException | java.util.concurrent.ExecutionException ignored) {
+            } catch (IOException | InterruptedException | ExecutionException ignored) {
                 // tunnel closed
             } finally {
                 openTunnels.decrementAndGet();

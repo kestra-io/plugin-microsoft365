@@ -17,19 +17,17 @@ class DynamicsCredentialProxyWiringTest {
 
     @Test
     void clientSecretTokenCallsUseTheProxy() throws Exception {
-        var client = new ProxyTestHelper.RecordingHttpClient();
         var task = (AbstractDynamics365Task) TestableListCompanies.builder()
             .tenantId(Property.ofValue("tenant"))
             .clientId(Property.ofValue("client"))
             .clientSecret(Property.ofValue("secret"))
             .build();
 
-        ProxyTestHelper.assertTokenCallsUse(client, task.credential(runContextFactory.of(), ProxyTestHelper.proxyUsing(client)));
+        ProxyTestHelper.assertTokenCallsUseProxy(runContextFactory.of(), (rc, rProxy) -> task.credential(rc, rProxy));
     }
 
     @Test
     void certificateTokenCallsUseTheProxy() throws Exception {
-        var client = new ProxyTestHelper.RecordingHttpClient();
         var pem = new String(ProxyTestHelper.class.getResourceAsStream("/proxy-test-certificate.pem").readAllBytes(), StandardCharsets.UTF_8);
         var task = (AbstractDynamics365Task) TestableListCompanies.builder()
             .tenantId(Property.ofValue("tenant"))
@@ -37,6 +35,6 @@ class DynamicsCredentialProxyWiringTest {
             .pemCertificate(Property.ofValue(pem))
             .build();
 
-        ProxyTestHelper.assertTokenCallsUse(client, task.credential(runContextFactory.of(), ProxyTestHelper.proxyUsing(client)));
+        ProxyTestHelper.assertTokenCallsUseProxy(runContextFactory.of(), (rc, rProxy) -> task.credential(rc, rProxy));
     }
 }

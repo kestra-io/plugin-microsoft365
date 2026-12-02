@@ -13,7 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.Proxy;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Optional;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -55,9 +59,9 @@ class ProxySupportTest {
         return "http://127.0.0.1:" + target.getPort() + "/hello";
     }
 
-    // 127.0.0.1 and localhost bypass the proxy for azure-core, so tunnel tests reach WireMock through another loopback address.
+    // 127.0.0.1 and localhost bypass the proxy for azure-core; the test proxy connects any other hostname to loopback.
     private String tunnelTargetUrl() {
-        return "http://127.0.0.2:" + target.getPort() + "/hello";
+        return "http://wiremock.test:" + target.getPort() + "/hello";
     }
 
     @Test
@@ -106,17 +110,39 @@ class ProxySupportTest {
     }
 
     @Test
+    void networkFailuresThroughACredentiallessProxyAreNotReportedAsProxyAuthenticationFailures() throws Exception {
+        try (var brokenProxy = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            var accepting = Thread.ofVirtual().start(() -> {
+                try (var socket = brokenProxy.accept()) {
+                    socket.getInputStream().read(new byte[1024]);
+                    socket.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                } catch (IOException ignored) {
+                    // the client gave up
+                }
+            });
+            var proxy = new ProxySupport.RenderedProxy(Proxy.Type.HTTP, "127.0.0.1", brokenProxy.getLocalPort(), null, null);
+            var client = ProxySupport.okHttpClient(proxy);
+
+            var exception = assertThrows(IOException.class, () -> client.newCall(
+                new Request.Builder().url("https://127.0.0.1:" + target.getHttpsPort() + "/hello").build()).execute());
+
+            assertThat(exception.getMessage(), not(containsString("Proxy authentication failed")));
+            accepting.join();
+        }
+    }
+
+    @Test
     void azureHttpClientTunnelsThroughTheProxyWithCredentials() throws Exception {
         target.stubFor(get(urlPathEqualTo("/hello")).willReturn(ok("hi")));
 
         try (var proxy = new AuthenticatingProxy("alice", "s3cret")) {
-            var client = rendered(proxy.port(), "s3cret").azureHttpClient();
+            var client = ProxySupport.azureHttpClient(rendered(proxy.port(), "s3cret"));
 
             var response = client.send(new HttpRequest(HttpMethod.GET, tunnelTargetUrl())).block();
 
             assertThat(response.getStatusCode(), is(200));
             assertThat(response.getBodyAsString().block(), is("hi"));
-            assertThat(proxy.authenticatedRequests(), hasItem("CONNECT 127.0.0.2:" + target.getPort()));
+            assertThat(proxy.authenticatedRequests(), hasItem("CONNECT wiremock.test:" + target.getPort()));
         }
     }
 
@@ -125,7 +151,7 @@ class ProxySupportTest {
         target.stubFor(get(urlPathEqualTo("/hello")).willReturn(ok("hi")));
 
         try (var proxy = new AuthenticatingProxy("alice", "s3cret")) {
-            var client = rendered(proxy.port(), "wrong").azureHttpClient();
+            var client = ProxySupport.azureHttpClient(rendered(proxy.port(), "wrong"));
 
             assertThrows(RuntimeException.class,
                 () -> client.send(new HttpRequest(HttpMethod.GET, tunnelTargetUrl())).block());
@@ -138,7 +164,7 @@ class ProxySupportTest {
         target.stubFor(get(urlPathEqualTo("/hello")).willReturn(ok("hi")));
 
         try (var proxy = new AuthenticatingProxy("alice", "s3cret")) {
-            var client = rendered(proxy.port(), "s3cret").azureHttpClient();
+            var client = ProxySupport.azureHttpClient(rendered(proxy.port(), "s3cret"));
 
             var response = client.send(new HttpRequest(HttpMethod.GET, targetUrl())).block();
 
@@ -153,11 +179,11 @@ class ProxySupportTest {
         target.stubFor(get(urlPathEqualTo("/hello")).willReturn(ok("hi")));
 
         try (var proxy = new AuthenticatingProxy("alice", "s3cret")) {
-            var client = rendered(proxy.port(), "s3cret").azureHttpClient();
+            var client = ProxySupport.azureHttpClient(rendered(proxy.port(), "s3cret"));
 
             client.send(new HttpRequest(HttpMethod.GET, tunnelTargetUrl())).flatMap(response -> response.getBodyAsString()).block();
 
-            var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            var deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
             while (proxy.openTunnelCount() > 0 && System.nanoTime() < deadline) {
                 Thread.sleep(50);
             }

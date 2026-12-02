@@ -36,59 +36,9 @@ public final class ProxySupport {
     private ProxySupport() {
     }
 
-    public static class RenderedProxy {
-        private final Proxy.Type type;
-        private final String host;
-        private final int port;
-        private final String username;
-        private final String password;
-
-        public RenderedProxy(Proxy.Type type, String host, int port, String username, String password) {
-            this.type = type;
-            this.host = host;
-            this.port = port;
-            this.username = username;
-            this.password = password;
-        }
-
-        public Proxy.Type type() {
-            return type;
-        }
-
-        public String host() {
-            return host;
-        }
-
-        public int port() {
-            return port;
-        }
-
-        public String username() {
-            return username;
-        }
-
-        public String password() {
-            return password;
-        }
-
+    public record RenderedProxy(Proxy.Type type, String host, int port, String username, String password) {
         public boolean hasCredentials() {
             return StringUtils.isNotEmpty(username);
-        }
-
-        public HttpClient azureHttpClient() {
-            var azureType = type == Proxy.Type.SOCKS ? ProxyOptions.Type.SOCKS5 : ProxyOptions.Type.HTTP;
-            var options = new ProxyOptions(azureType, new InetSocketAddress(host, port))
-                // Managed identity endpoints (IMDS, or localhost on App Service, Arc and Service Fabric) must not reach the proxy.
-                .setNonProxyHosts(NON_PROXY_HOSTS);
-            if (hasCredentials()) {
-                options.setCredentials(username, password);
-            }
-
-            // Unpooled on purpose: the global pool is keyed per built client, so each run would leave a pool entry and an open tunnel behind until the worker restarts.
-            return new NettyAsyncHttpClientBuilder()
-                .proxy(options)
-                .connectionProvider(ConnectionProvider.newConnection())
-                .build();
         }
 
         @Override
@@ -131,9 +81,13 @@ public final class ProxySupport {
         // OkHttp throws a generic IOException when the CONNECT tunnel is refused, so remember that it was the proxy credentials.
         var proxyAuthenticationFailed = new AtomicBoolean();
         builder.proxyAuthenticator((route, response) -> {
-            // OkHttp only calls this on a 407; giving up once the header was sent avoids an authentication loop.
+            // OkHttp also calls this before every HTTPS tunnel with a synthetic 407; that call is not a failure.
+            var preemptive = response.challenges().stream().anyMatch(challenge -> "OkHttp-Preemptive".equals(challenge.scheme()));
+            // Giving up once the header was sent avoids an authentication loop.
             if (!proxy.hasCredentials() || response.request().header("Proxy-Authorization") != null) {
-                proxyAuthenticationFailed.set(true);
+                if (!preemptive) {
+                    proxyAuthenticationFailed.set(true);
+                }
                 return null;
             }
             return response.request().newBuilder()
@@ -158,6 +112,22 @@ public final class ProxySupport {
         return builder.build();
     }
 
+    public static HttpClient azureHttpClient(RenderedProxy proxy) {
+        var type = proxy.type() == Proxy.Type.SOCKS ? ProxyOptions.Type.SOCKS5 : ProxyOptions.Type.HTTP;
+        var options = new ProxyOptions(type, new InetSocketAddress(proxy.host(), proxy.port()))
+            // Managed identity endpoints (IMDS, or localhost on App Service, Arc and Service Fabric) must not reach the proxy.
+            .setNonProxyHosts(NON_PROXY_HOSTS);
+        if (proxy.hasCredentials()) {
+            options.setCredentials(proxy.username(), proxy.password());
+        }
+
+        // Unpooled on purpose: the global pool is keyed per built client, so each run would leave a pool entry and an open tunnel behind until the worker restarts.
+        return new NettyAsyncHttpClientBuilder()
+            .proxy(options)
+            .connectionProvider(ConnectionProvider.newConnection())
+            .build();
+    }
+
     private static IOException proxyAuthenticationFailure(RenderedProxy proxy, IOException cause) {
         return new IOException("Proxy authentication failed for " + proxy.host() + ":" + proxy.port()
             + ": check proxy.username and proxy.password", cause);
@@ -168,7 +138,7 @@ public final class ProxySupport {
      * {@code proxyOptions(..)} drops the proxy credentials.
      */
     public static <T extends CredentialBuilderBase<T>> T withProxy(T builder, Optional<RenderedProxy> proxy) {
-        proxy.ifPresent(p -> builder.httpClient(p.azureHttpClient()));
+        proxy.ifPresent(p -> builder.httpClient(azureHttpClient(p)));
         return builder;
     }
 
