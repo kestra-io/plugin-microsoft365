@@ -7,12 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.client.HttpClientResponseException;
 import io.kestra.core.http.client.configurations.HttpConfiguration;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.http.client.configurations.TimeoutConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
+import io.kestra.plugin.microsoft365.ProxySupport;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.EqualsAndHashCode;
@@ -75,6 +77,11 @@ public abstract class AbstractDynamics365Task extends Task {
     @PluginProperty(group = "advanced", secret = true)
     protected Property<String> pemCertificate;
 
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     /**
      * Acquires a Bearer access token for the given OAuth2 scope using the configured credentials.
      * A fresh token is obtained on every call — no caching between runs.
@@ -93,23 +100,24 @@ public abstract class AbstractDynamics365Task extends Task {
         }
 
         var tokenContext = new TokenRequestContext().addScopes(scope);
+        var rProxy = ProxySupport.render(runContext, this.proxy);
 
         if (StringUtils.isNotBlank(rClientSecret)) {
             runContext.logger().debug("Authentication is using Client Secret Credentials");
-            return new ClientSecretCredentialBuilder()
+            return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
                 .clientId(rClientId)
                 .tenantId(rTenantId)
-                .clientSecret(rClientSecret)
+                .clientSecret(rClientSecret), rProxy)
                 .build()
                 .getToken(tokenContext).block().getToken();
         }
 
         if (StringUtils.isNotBlank(rPemCertificate)) {
             runContext.logger().debug("Authentication is using Client Certificate Credentials");
-            return new ClientCertificateCredentialBuilder()
+            return ProxySupport.withProxy(new ClientCertificateCredentialBuilder()
                 .clientId(rClientId)
                 .tenantId(rTenantId)
-                .pemCertificate(new ByteArrayInputStream(rPemCertificate.getBytes(StandardCharsets.UTF_8)))
+                .pemCertificate(new ByteArrayInputStream(rPemCertificate.getBytes(StandardCharsets.UTF_8))), rProxy)
                 .build()
                 .getToken(tokenContext).block().getToken();
         }
@@ -122,6 +130,7 @@ public abstract class AbstractDynamics365Task extends Task {
      */
     protected HttpConfiguration httpConfiguration() {
         return HttpConfiguration.builder()
+            .proxy(this.proxy)
             .timeout(TimeoutConfiguration.builder()
                 .connectTimeout(Property.ofValue(Duration.ofSeconds(30)))
                 .readIdleTimeout(Property.ofValue(Duration.ofSeconds(60)))

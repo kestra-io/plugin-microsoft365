@@ -3,6 +3,7 @@ package io.kestra.plugin.microsoft365.teams;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.HttpRequest;
 import io.kestra.core.http.client.configurations.HttpConfiguration;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.http.client.configurations.TimeoutConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
@@ -10,6 +11,7 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.models.tasks.VoidOutput;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.ProxySupport;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
@@ -33,8 +35,13 @@ public abstract class AbstractTeamsConnection extends Task implements RunnableTa
     @PluginProperty(dynamic = true, group = "advanced")
     protected RequestOptions options;
 
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     protected HttpConfiguration httpClientConfigurationWithOptions() throws IllegalVariableEvaluationException {
-        HttpConfiguration.HttpConfigurationBuilder configuration = HttpConfiguration.builder();
+        HttpConfiguration.HttpConfigurationBuilder configuration = HttpConfiguration.builder().proxy(this.proxy);
 
         if (this.options != null) {
 

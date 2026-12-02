@@ -95,6 +95,29 @@ import java.net.URI;
                 """
         ),
         @Example(
+            title = "Send a Microsoft Teams notification through an authenticated HTTP proxy",
+            full = true,
+            code = """
+                id: send_notification_via_proxy
+                namespace: company.team
+
+                tasks:
+                  - id: send_teams_notification
+                    type: io.kestra.plugin.microsoft365.teams.TeamsIncomingWebhook
+                    url: "{{ secret('TEAMS_WEBHOOK') }}"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                    payload: |
+                      {
+                        "text": "Hello from Kestra, sent through a proxy."
+                      }
+                """
+        ),
+        @Example(
             title = "Send a Microsoft Teams notification message.",
             full = true,
             code = """

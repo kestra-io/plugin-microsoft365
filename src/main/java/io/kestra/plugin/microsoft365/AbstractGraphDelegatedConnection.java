@@ -59,12 +59,13 @@ public abstract class AbstractGraphDelegatedConnection extends AbstractGraphConn
                 throw new IllegalArgumentException("tenantId and clientId are required for authentication");
             }
 
+            final var rProxy = ProxySupport.render(runContext, this.proxy);
             runContext.logger().info("Authentication is using Username/Password (delegated) Credentials");
-            return new UsernamePasswordCredentialBuilder()
+            return ProxySupport.withProxy(new UsernamePasswordCredentialBuilder()
                 .clientId(clientId)
                 .tenantId(tenantId)
                 .username(username)
-                .password(password)
+                .password(password), rProxy)
                 .build();
         }
 

@@ -1,12 +1,15 @@
 package io.kestra.plugin.microsoft365;
 
 import com.microsoft.graph.core.models.UploadResult;
+import com.microsoft.graph.core.requests.BaseGraphRequestAdapter;
 import com.microsoft.graph.core.tasks.LargeFileUploadTask;
 import com.microsoft.graph.drives.item.items.item.createuploadsession.CreateUploadSessionPostRequestBody;
 import com.microsoft.graph.models.DriveItem;
 import com.microsoft.graph.models.DriveItemUploadableProperties;
 import com.microsoft.graph.models.UploadSession;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.runners.RunContext;
 
 import java.io.InputStream;
@@ -63,12 +66,25 @@ public class GraphResumableUpload {
      */
     public DriveItem upload(RunContext runContext, UploadSession uploadSession, InputStream fileStream,
                             long fileSize, long chunkSize, Transfer transfer) throws Exception {
+        return upload(runContext, null, uploadSession, fileStream, fileSize, chunkSize, transfer);
+    }
+
+    /**
+     * Same as {@link #upload(RunContext, UploadSession, InputStream, long, long, Transfer)}, sending the chunk PUTs
+     * (and the session deletion on kill) through {@code proxy} when one is configured.
+     */
+    public DriveItem upload(RunContext runContext, ProxyConfiguration proxy, UploadSession uploadSession, InputStream fileStream,
+                            long fileSize, long chunkSize, Transfer transfer) throws Exception {
         // requestAdapter is null on purpose: the upload URL is pre-authenticated, and Graph documents that sending an
         // Authorization header on the chunk PUTs "might result in an HTTP 401 Unauthorized response", so the SDK must
         // build an anonymous adapter pointed at the upload URL rather than reuse the authenticated Graph client.
         // See https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession#upload-bytes-to-the-upload-session
+        // Mirrors the adapter the SDK builds for a null one (anonymous, based on the upload URL), but on a proxied client.
+        var requestAdapter = ProxySupport.render(runContext, proxy)
+            .map(rProxy -> new BaseGraphRequestAdapter(new AnonymousAuthenticationProvider(), uploadSession.getUploadUrl(), ProxySupport.okHttpClient(rProxy)))
+            .orElse(null);
         LargeFileUploadTask<DriveItem> largeFileUploadTask = new LargeFileUploadTask<>(
-            null,
+            requestAdapter,
             uploadSession,
             fileStream,
             fileSize,

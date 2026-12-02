@@ -12,6 +12,8 @@ Interact with Microsoft Teams, OneDrive, SharePoint, Outlook, and Dynamics 365 f
 
 **Dynamics 365 Dataverse and Business Central** tasks use the same Azure AD app registration pattern — set `tenantId`, `clientId`, and `clientSecret` (or `pemCertificate`). Grant the service principal the `Dynamics CRM user` permission for Dataverse tasks, or the `Financials.ReadWrite.All` permission for Business Central tasks.
 
+**Proxy**: every task and trigger accepts an optional `proxy` (`type`, `address`, `port`, `username`, `password`). It is applied to Graph calls, token calls, upload chunks, Dynamics 365 and Teams webhook calls. Set `type` to `HTTP` or `SOCKS`; SOCKS credentials are not supported for Microsoft Graph calls. An explicit `proxy` overrides the JVM proxy settings. Store `username` and `password` in [secrets](https://kestra.io/docs/concepts/secret).
+
 ## Tasks
 
 `teams.TeamsIncomingWebhook` sends a message as a step within a flow — set `payload` to a JSON body in the Teams [adaptive card format](https://adaptivecards.io/). `teams.TeamsExecution` sends a structured execution summary and is designed for use with a [Flow trigger](https://kestra.io/docs/workflow-components/triggers) in a dedicated monitoring namespace that watches other namespaces for failures.

@@ -6,9 +6,11 @@ import com.azure.identity.ClientSecretCredentialBuilder;
 import com.azure.identity.DefaultAzureCredentialBuilder;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
 import io.kestra.core.runners.RunContext;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -38,12 +40,17 @@ public abstract class AbstractMicrosoft365Trigger extends AbstractTrigger implem
     @ToString.Exclude
     protected Property<String> pemCertificate;
 
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     protected GraphServiceClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
-        TokenCredential credential = this.credentials(runContext);
-        return new GraphServiceClient(credential);
+        return ProxySupport.graphClient(this.credentials(runContext), ProxySupport.render(runContext, this.proxy));
     }
 
-    private TokenCredential credentials(RunContext runContext) throws IllegalVariableEvaluationException {
+    TokenCredential credentials(RunContext runContext) throws IllegalVariableEvaluationException {
+        final var rProxy = ProxySupport.render(runContext, this.proxy);
         final String tenantId = runContext.render(this.tenantId).as(String.class).orElse(null);
         final String clientId = runContext.render(this.clientId).as(String.class).orElse(null);
         final String clientSecret = runContext.render(this.clientSecret).as(String.class).orElse(null);
@@ -52,25 +59,25 @@ public abstract class AbstractMicrosoft365Trigger extends AbstractTrigger implem
         // Option 1: Client Secret authentication (recommended for most scenarios)
         if(StringUtils.isNotBlank(clientSecret)) {
             runContext.logger().info("Authentication is using Client Secret Credentials");
-            return new ClientSecretCredentialBuilder()
+            return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
                 .clientId(clientId)
                 .tenantId(tenantId)
-                .clientSecret(clientSecret)
+                .clientSecret(clientSecret), rProxy)
                 .build();
         }
 
         // Option 2: Client Certificate authentication (alternative for enhanced security)
         if(StringUtils.isNotBlank(pemCertificate)) {
             runContext.logger().info("Authentication is using Client Certificate Credentials");
-            return new ClientCertificateCredentialBuilder()
+            return ProxySupport.withProxy(new ClientCertificateCredentialBuilder()
                 .clientId(clientId)
                 .tenantId(tenantId)
-                .pemCertificate(new ByteArrayInputStream(StandardCharsets.UTF_8.encode(pemCertificate).array()))
+                .pemCertificate(new ByteArrayInputStream(StandardCharsets.UTF_8.encode(pemCertificate).array())), rProxy)
                 .build();
         }
 
         // Fallback: Default Azure Credential (for managed identities)
         runContext.logger().info("Authentication is using Default Azure Credentials");
-        return new DefaultAzureCredentialBuilder().tenantId(tenantId).build();
+        return ProxySupport.withProxy(new DefaultAzureCredentialBuilder().tenantId(tenantId), rProxy).build();
     }
 }
