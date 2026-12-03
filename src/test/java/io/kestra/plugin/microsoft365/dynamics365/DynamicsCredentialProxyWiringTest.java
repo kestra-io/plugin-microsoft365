@@ -8,7 +8,6 @@ import io.kestra.plugin.microsoft365.dynamics365.businesscentral.TestableListCom
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
-
 @KestraTest
 class DynamicsCredentialProxyWiringTest {
     @Inject

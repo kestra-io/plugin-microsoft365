@@ -1,14 +1,12 @@
 package io.kestra.plugin.microsoft365;
 
+import com.azure.core.credential.TokenCredential;
+import com.azure.core.credential.TokenRequestContext;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
-
-import com.azure.core.credential.TokenCredential;
-import com.azure.core.credential.TokenRequestContext;
-
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -20,9 +18,9 @@ import java.io.StringWriter;
 import java.math.BigInteger;
 import java.net.Proxy;
 import java.security.KeyPairGenerator;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
-import java.time.Duration;
 import java.util.Optional;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;

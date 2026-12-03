@@ -197,11 +197,26 @@ class ProxySupportTest {
 
         assertThat(ProxySupport.render(runContext, null), is(Optional.empty()));
         assertThat(ProxySupport.render(runContext, ProxyConfiguration.builder().build()), is(Optional.empty()));
-        assertThat(ProxySupport.render(runContext, ProxyConfiguration.builder()
-            .type(Property.ofValue(Proxy.Type.DIRECT))
-            .address(Property.ofValue("proxy.example.com"))
-            .port(Property.ofValue(3128))
-            .build()), is(Optional.empty()));
+    }
+
+    @Test
+    void renderRejectsDirectOrOmittedTypeWhenAddressIsSet() {
+        var runContext = runContextFactory.of();
+
+        var direct = assertThrows(IllegalArgumentException.class, () -> ProxySupport.render(runContext,
+            ProxyConfiguration.builder()
+                .type(Property.ofValue(Proxy.Type.DIRECT))
+                .address(Property.ofValue("proxy.example.com"))
+                .port(Property.ofValue(3128))
+                .build()));
+        assertThat(direct.getMessage(), is("proxy.type must be HTTP or SOCKS when proxy.address is set"));
+
+        var omitted = assertThrows(IllegalArgumentException.class, () -> ProxySupport.render(runContext,
+            ProxyConfiguration.builder()
+                .address(Property.ofValue("proxy.example.com"))
+                .port(Property.ofValue(3128))
+                .build()));
+        assertThat(omitted.getMessage(), is("proxy.type must be HTTP or SOCKS when proxy.address is set"));
     }
 
     @Test

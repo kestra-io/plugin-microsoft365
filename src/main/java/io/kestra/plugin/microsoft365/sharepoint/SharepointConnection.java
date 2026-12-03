@@ -72,9 +72,12 @@ public class SharepointConnection {
     }
 
     ClientSecretCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws Exception {
-        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
-        var rClientId = runContext.render(clientId).as(String.class).orElseThrow();
-        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
+        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("tenantId is required for authentication"));
+        var rClientId = runContext.render(clientId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientId is required for authentication"));
+        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientSecret is required for authentication"));
 
         return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
             .clientId(rClientId)

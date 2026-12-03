@@ -40,7 +40,10 @@ public abstract class AbstractTeamsConnection extends Task implements RunnableTa
     @ToString.Exclude
     protected ProxyConfiguration proxy;
 
-    protected HttpConfiguration httpClientConfigurationWithOptions() throws IllegalVariableEvaluationException {
+    protected HttpConfiguration httpClientConfigurationWithOptions(RunContext runContext) throws IllegalVariableEvaluationException {
+        // Rendered only to validate the proxy the same way as every other task: the core HttpClient fails with opaque errors otherwise.
+        ProxySupport.render(runContext, this.proxy);
+
         var configuration = HttpConfiguration.builder().proxy(this.proxy);
 
         if (this.options != null) {

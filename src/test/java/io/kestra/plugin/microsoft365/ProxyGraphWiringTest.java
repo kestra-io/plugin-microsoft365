@@ -1,13 +1,13 @@
 package io.kestra.plugin.microsoft365;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.microsoft.graph.models.UploadSession;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.plugin.microsoft365.defender.Trigger;
 import io.kestra.plugin.microsoft365.oneshare.Delete;
 import io.kestra.plugin.microsoft365.teams.adaptivecards.Send;
-import com.microsoft.graph.models.UploadSession;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -21,14 +21,14 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.is;
+import static io.kestra.plugin.microsoft365.ProxyTestHelper.PASSWORD;
 import static io.kestra.plugin.microsoft365.ProxyTestHelper.assertGraphCallsGoThroughProxy;
 import static io.kestra.plugin.microsoft365.ProxyTestHelper.proxyConfiguration;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
-import static io.kestra.plugin.microsoft365.ProxyTestHelper.PASSWORD;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 
 @KestraTest
 class ProxyGraphWiringTest {

@@ -25,10 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ProxySupport {
     public static final String PROXY_DESCRIPTION = """
-        HTTP or SOCKS proxy used for Microsoft Graph, token and API calls. Set `type` to `HTTP` or `SOCKS`, \
-        otherwise the proxy is ignored. `username` and `password` enable Basic proxy authentication (HTTP proxies only \
-        for Microsoft Graph calls). When set, it takes precedence over the JVM proxy settings; when omitted, no proxy \
-        is used.
+        HTTP or SOCKS proxy used for Microsoft Graph, token and API calls. When `address` is set, `type` must be \
+        `HTTP` or `SOCKS`. `username` and `password` enable Basic proxy authentication (HTTP proxies only \
+        for Microsoft Graph calls). When set, it takes precedence over the JVM proxy settings. \
+        When omitted, the worker's JVM or environment proxy settings apply, if any.
         """;
 
     private static final String NON_PROXY_HOSTS = "169.254.169.254|localhost|127.0.0.1";
@@ -54,8 +54,11 @@ public final class ProxySupport {
 
         var type = runContext.render(proxy.getType()).as(Proxy.Type.class).orElse(Proxy.Type.DIRECT);
         var address = runContext.render(proxy.getAddress()).as(String.class).orElse(null);
-        if (type == Proxy.Type.DIRECT || StringUtils.isBlank(address)) {
+        if (StringUtils.isBlank(address)) {
             return Optional.empty();
+        }
+        if (type == Proxy.Type.DIRECT) {
+            throw new IllegalArgumentException("proxy.type must be HTTP or SOCKS when proxy.address is set");
         }
 
         var port = runContext.render(proxy.getPort()).as(Integer.class)

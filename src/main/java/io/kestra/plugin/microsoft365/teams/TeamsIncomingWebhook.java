@@ -178,7 +178,7 @@ public class TeamsIncomingWebhook  extends AbstractTeamsConnection {
     public VoidOutput run(RunContext runContext) throws Exception {
         String url = runContext.render(this.url);
 
-        try (HttpClient client = new HttpClient(runContext, super.httpClientConfigurationWithOptions())) {
+        try (HttpClient client = new HttpClient(runContext, super.httpClientConfigurationWithOptions(runContext))) {
             String payload = runContext.render(this.payload).as(String.class).orElse(null);
 
             runContext.logger().debug("Send Microsoft Teams webhook: {}", payload);

@@ -10,7 +10,6 @@ import io.kestra.plugin.microsoft365.teams.adaptivecards.Send;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 
-
 import static io.kestra.plugin.microsoft365.ProxyTestHelper.assertTokenCallsUseProxy;
 
 @KestraTest
