@@ -3,6 +3,7 @@ package io.kestra.plugin.microsoft365.outlook;
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
 import io.kestra.core.models.triggers.PollingTriggerInterface;
@@ -16,6 +17,7 @@ import lombok.experimental.SuperBuilder;
 import java.time.Duration;
 import java.util.Optional;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.plugin.microsoft365.ProxySupport;
 
 @SuperBuilder
 @ToString
@@ -52,18 +54,29 @@ public abstract class AbstractMicrosoftGraphIdentityPollingTrigger extends Abstr
     @PluginProperty(group = "execution")
     protected Duration interval = Duration.ofMinutes(5);
 
-    protected GraphServiceClient createGraphClient(RunContext runContext) throws Exception {
-        String rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
-        String rClientId = runContext.render(clientId).as(String.class).orElseThrow();
-        String rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
 
-        ClientSecretCredential credential = new ClientSecretCredentialBuilder()
+    protected GraphServiceClient createGraphClient(RunContext runContext) throws Exception {
+        var rProxy = ProxySupport.render(runContext, proxy);
+        return ProxySupport.graphClient(credential(runContext, rProxy), rProxy);
+    }
+
+    protected ClientSecretCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws Exception {
+        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("tenantId is required for authentication"));
+        var rClientId = runContext.render(clientId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientId is required for authentication"));
+        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientSecret is required for authentication"));
+
+        return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
             .tenantId(rTenantId)
             .clientId(rClientId)
-            .clientSecret(rClientSecret)
+            .clientSecret(rClientSecret), rProxy)
             .build();
-
-        return new GraphServiceClient(credential);
     }
 
     protected Optional<String> getUserPrincipalName(RunContext runContext) throws Exception {

@@ -249,7 +249,7 @@ public class Upload extends AbstractSharepointTask implements RunnableTask<Uploa
     }
 
     protected DriveItem uploadInChunks(RunContext runContext, UploadSession uploadSession, InputStream fileStream, long fileSize, long chunkSize) throws Exception {
-        return resumableUpload.upload(runContext, uploadSession, fileStream, fileSize, chunkSize, this::performUpload);
+        return resumableUpload.upload(runContext, proxy, uploadSession, fileStream, fileSize, chunkSize, this::performUpload);
     }
 
     protected UploadResult<DriveItem> performUpload(LargeFileUploadTask<DriveItem> task) throws IOException, InterruptedException {

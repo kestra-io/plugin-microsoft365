@@ -1,5 +1,6 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.runners.RunContext;
@@ -11,6 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.plugin.microsoft365.ProxySupport;
 
 @SuperBuilder
 @ToString
@@ -58,6 +60,11 @@ public abstract class AbstractSharepointTask extends Task {
     @PluginProperty(group = "advanced")
     protected Property<String> driveId;
 
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    @ToString.Exclude
+    protected ProxyConfiguration proxy;
+
     protected SharepointConnection connection(RunContext runContext) throws Exception {
 
         return SharepointConnection.builder()
@@ -66,6 +73,7 @@ public abstract class AbstractSharepointTask extends Task {
             .clientSecret(clientSecret)
             .siteId(siteId)
             .driveId(driveId)
+            .proxy(proxy)
             .build();
     }
 }

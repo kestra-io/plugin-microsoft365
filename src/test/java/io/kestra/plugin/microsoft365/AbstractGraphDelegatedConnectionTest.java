@@ -1,6 +1,5 @@
 package io.kestra.plugin.microsoft365;
 
-import com.azure.core.credential.TokenCredential;
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.UsernamePasswordCredential;
 import io.kestra.core.junit.annotations.KestraTest;
@@ -13,8 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
-import java.lang.reflect.Method;
-
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 
@@ -24,14 +21,6 @@ class AbstractGraphDelegatedConnectionTest {
 
     @Inject
     private RunContextFactory runContextFactory;
-
-    // `credentials` is an implementation detail of AbstractGraphConnection/AbstractGraphDelegatedConnection, not part
-    // of the public task contract. Reflection lets the test assert branch selection without exposing it.
-    private static TokenCredential invokeCredentials(AbstractGraphDelegatedConnection task, RunContext runContext) throws Exception {
-        Method credentialsMethod = AbstractGraphDelegatedConnection.class.getDeclaredMethod("credentials", RunContext.class);
-        credentialsMethod.setAccessible(true);
-        return (TokenCredential) credentialsMethod.invoke(task, runContext);
-    }
 
     @Test
     void usernamePasswordSelectsDelegatedCredential() throws Exception {
@@ -47,7 +36,7 @@ class AbstractGraphDelegatedConnectionTest {
             .card(Property.ofValue("{}"))
             .build();
 
-        TokenCredential credential = invokeCredentials(task, runContext);
+        var credential = task.credentials(runContext);
 
         assertThat(credential, instanceOf(UsernamePasswordCredential.class));
     }
@@ -65,7 +54,7 @@ class AbstractGraphDelegatedConnectionTest {
             .card(Property.ofValue("{}"))
             .build();
 
-        TokenCredential credential = invokeCredentials(task, runContext);
+        var credential = task.credentials(runContext);
 
         assertThat(credential, instanceOf(ClientSecretCredential.class));
     }

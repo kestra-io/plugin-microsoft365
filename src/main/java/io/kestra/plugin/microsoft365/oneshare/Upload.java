@@ -93,6 +93,35 @@ import java.nio.file.Files;
                     fileName: "data.csv"
                     from: "{{ outputs.download.uri }}"
                 """
+        ),
+        @Example(
+            full = true,
+            title = "Upload a file to OneDrive through an authenticated HTTP proxy",
+            code = """
+                id: upload_to_onedrive_via_proxy
+                namespace: company.team
+
+                inputs:
+                  - id: file
+                    type: FILE
+
+                tasks:
+                  - id: upload
+                    type: io.kestra.plugin.microsoft365.oneshare.Upload
+                    tenantId: "{{ secret('TENANT_ID') }}"
+                    clientId: "{{ secret('CLIENT_ID') }}"
+                    clientSecret: "{{ secret('CLIENT_SECRET') }}"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                    driveId: "b!abc123def456"
+                    parentId: "root"
+                    fileName: "uploaded-file.csv"
+                    from: "{{ inputs.file }}"
+                """
         )
     }
 )
@@ -461,7 +490,7 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
             DriveItem uploadedItem;
             try {
                 uploadedItem = resumableUpload.upload(
-                    runContext, uploadSession, fileStream, fileSize, maxSliceSize,
+                    runContext, proxy, uploadSession, fileStream, fileSize, maxSliceSize,
                     uploadTask -> uploadTask.upload(maxAttempts, callback)
                 );
             } catch (ApiException e) {

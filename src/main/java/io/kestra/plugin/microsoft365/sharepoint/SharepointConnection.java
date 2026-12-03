@@ -4,6 +4,7 @@ package io.kestra.plugin.microsoft365.sharepoint;
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,7 +13,9 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.util.Objects;
+import java.util.Optional;
 import io.kestra.core.models.annotations.PluginProperty;
+import io.kestra.plugin.microsoft365.ProxySupport;
 
 @Getter
 @Builder
@@ -57,19 +60,30 @@ public class SharepointConnection {
     @PluginProperty(group = "advanced")
     private Property<String> driveId;
 
-    public GraphServiceClient createClient(RunContext runContext) throws Exception{
-        String rTenantId = runContext.render(tenantId).as(String.class).orElseThrow();
-        String rClientId = runContext.render(clientId).as(String.class).orElseThrow();
-        String rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow();
-        ClientSecretCredential clientSecretCredential = new ClientSecretCredentialBuilder()
+    @Schema(title = "Proxy", description = ProxySupport.PROXY_DESCRIPTION)
+    @PluginProperty(group = "connection")
+    private ProxyConfiguration proxy;
+
+    public GraphServiceClient createClient(RunContext runContext) throws Exception {
+        var rProxy = ProxySupport.render(runContext, proxy);
+        var scopes = new String[] { "https://graph.microsoft.com/.default" };
+
+        return ProxySupport.graphClient(credential(runContext, rProxy), rProxy, scopes);
+    }
+
+    ClientSecretCredential credential(RunContext runContext, Optional<ProxySupport.RenderedProxy> rProxy) throws Exception {
+        var rTenantId = runContext.render(tenantId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("tenantId is required for authentication"));
+        var rClientId = runContext.render(clientId).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientId is required for authentication"));
+        var rClientSecret = runContext.render(clientSecret).as(String.class).orElseThrow(
+            () -> new IllegalArgumentException("clientSecret is required for authentication"));
+
+        return ProxySupport.withProxy(new ClientSecretCredentialBuilder()
             .clientId(rClientId)
             .clientSecret(rClientSecret)
-            .tenantId(rTenantId)
+            .tenantId(rTenantId), rProxy)
             .build();
-
-        final String[] scopes = new String[] { "https://graph.microsoft.com/.default" };
-
-        return new GraphServiceClient(clientSecretCredential, scopes);
     }
 
     public String getDriveId(RunContext runContext, GraphServiceClient client) throws Exception {

@@ -108,6 +108,33 @@ import io.kestra.core.models.annotations.PluginProperty;
                         uri: "{{ inputs.report_uri }}"
                         contentType: "text/csv"
                 """
+        ),
+        @Example(
+            title = "Send an email through an authenticated HTTP proxy",
+            full = true,
+            code = """
+                id: send_email_via_proxy
+                namespace: company.team
+
+                tasks:
+                  - id: send_email
+                    type: io.kestra.plugin.microsoft365.outlook.Send
+                    tenantId: "{{ secret('AZURE_TENANT_ID') }}"
+                    clientId: "{{ secret('AZURE_CLIENT_ID') }}"
+                    clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                    from: "sender@example.com"
+                    to:
+                      - "recipient@example.com"
+                    subject: "Hello from Kestra"
+                    body: "Sent through a proxy."
+                    bodyType: "Text"
+                """
         )
     }
 )
