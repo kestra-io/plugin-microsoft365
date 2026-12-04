@@ -246,13 +246,17 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         var state = StatefulTriggerService.readState(runContext, rStateKey, Optional.ofNullable(rStateTtl));
         runContext.logger().debug("Loaded trigger state (key={}): size={} keys={}", rStateKey, state.size(), state.keySet());
             
+        // A delta link only covers the drive and folder it was issued for, so links stored for another scope are dropped
+        String deltaLinkKey = deltaLinkKey(rDriveId != null ? rDriveId : rSiteId, rPath);
+        boolean deltaScopeChanged = state.keySet().removeIf(key -> key.startsWith(DELTA_LINK_KEY) && !key.equals(deltaLinkKey));
+
         // Check if this is the first run (empty state except possibly delta link)
-        boolean isFirstRun = state.isEmpty() || state.size() == 1 && state.containsKey(DELTA_LINK_KEY);
+        boolean isFirstRun = deltaScopeChanged || state.isEmpty() || state.size() == 1 && state.containsKey(deltaLinkKey);
 
         try {
             // Get the stored delta link from previous run (stored as a special entry)
             String storedDeltaLink = null;
-            var deltaEntry = state.get(DELTA_LINK_KEY);
+            var deltaEntry = state.get(deltaLinkKey);
             if (deltaEntry != null) {
                 storedDeltaLink = deltaEntry.version(); // Store delta link in version field
             }
@@ -276,7 +280,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 } else if (e.getResponseStatusCode() == 410) {
                     runContext.logger().warn("Delta link expired, clearing stored delta link and will start fresh next time");
                     // Remove the expired delta link from state
-                    state.remove(DELTA_LINK_KEY);
+                    state.remove(deltaLinkKey);
                     StatefulTriggerService.writeState(runContext, rStateKey, state, Optional.ofNullable(rStateTtl));
                     return Optional.empty();
                 } else if (e.getResponseStatusCode() == 401) {
@@ -324,7 +328,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 } catch (ApiException e) {
                     if (e.getResponseStatusCode() == 410) {
                         runContext.logger().warn("Delta link expired during pagination at page {}. Clearing delta link", pageCount + 1);
-                        state.remove(DELTA_LINK_KEY);
+                        state.remove(deltaLinkKey);
                         StatefulTriggerService.writeState(runContext, rStateKey, state, Optional.ofNullable(rStateTtl));
                         return Optional.empty();
                     } else if (e.getResponseStatusCode() == 429) {
@@ -388,9 +392,9 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 // for incremental syncs on subsequent runs.
                 runContext.logger().debug("Delta link received from Graph: {}", newDeltaLink);
 
-                var deltaLinkEntry = new StatefulTriggerService.Entry(DELTA_LINK_KEY, newDeltaLink,
+                var deltaLinkEntry = new StatefulTriggerService.Entry(deltaLinkKey, newDeltaLink,
                     Instant.now(), Instant.now());
-                state.put(DELTA_LINK_KEY, deltaLinkEntry);
+                state.put(deltaLinkKey, deltaLinkEntry);
             }
 
             // Save updated state
@@ -404,7 +408,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
 
                 // Diagnostic: show what the state entry contains for the delta key after write
-                var persisted = state.get(DELTA_LINK_KEY);
+                var persisted = state.get(deltaLinkKey);
                 runContext.logger().debug("Post-write state delta entry: {}", persisted != null ? persisted.version() : "null");
             } catch (Exception e) {
                 runContext.logger().error("Failed to save trigger state: {}", e.getMessage(), e);
@@ -483,7 +487,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
 
                 // Normalize path to avoid double slashes and ensure correct formatting
                 String normalizedPath = path.replaceAll("^/+|/+$", "");
-                return driveItems.byDriveItemId("root:" + normalizedPath + ":").delta().get();
+                return driveItems.byDriveItemId("root:/" + normalizedPath + ":").delta().get();
             } else {
                 // For site-based access
                 var drive = graphClient.sites().bySiteId(siteId).drive().get();
@@ -515,6 +519,11 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             }
             throw e;
         }
+    }
+
+    private static String deltaLinkKey(String driveOrSiteId, String path) {
+        String normalizedPath = path.replaceAll("^/+|/+$", "");
+        return DELTA_LINK_KEY + "_" + driveOrSiteId.length() + "_" + driveOrSiteId + "_" + normalizedPath.length() + "_" + normalizedPath;
     }
 
     protected DeltaGetResponse fetchDeltaByLink(GraphServiceClient graphClient, String nextLink) throws Exception {
