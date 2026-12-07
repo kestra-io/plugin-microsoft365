@@ -370,8 +370,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
             }
 
-            // Without a delta link for this scope the next poll would no longer count as a first run and fire for every unseen file,
-            // so an incomplete initial sync, including the 410 branches above, leaves the persisted state untouched
+            // An incomplete first sync must not persist state, or the next poll fires for every unseen file
             if (isFirstRun && newDeltaLink == null) {
                 runContext.logger().warn("Initial sync for path '{}' stopped before completion; it will restart on the next poll", rPath);
                 return Optional.empty();
