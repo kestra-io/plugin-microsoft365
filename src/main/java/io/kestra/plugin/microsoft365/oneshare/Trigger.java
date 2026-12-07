@@ -141,7 +141,9 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
 
     @Schema(
         title = "Folder path to monitor",
-        description = "Absolute path starting with '/' (e.g., /Documents)"
+        description = """
+            Absolute path starting with '/' (e.g., /Documents). Changing `path` or the drive restarts tracking: \
+            files already in the folder are recorded without firing."""
     )
     @NotNull
     @PluginProperty(group = "main")
@@ -246,13 +248,17 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         var state = StatefulTriggerService.readState(runContext, rStateKey, Optional.ofNullable(rStateTtl));
         runContext.logger().debug("Loaded trigger state (key={}): size={} keys={}", rStateKey, state.size(), state.keySet());
             
+        // A delta link only covers the drive and folder it was issued for, so links stored for another scope are dropped
+        var deltaLinkKey = deltaLinkKey(rDriveId != null ? rDriveId : rSiteId, rPath);
+        var deltaScopeChanged = state.keySet().removeIf(key -> key.startsWith(DELTA_LINK_KEY) && !key.equals(deltaLinkKey));
+
         // Check if this is the first run (empty state except possibly delta link)
-        boolean isFirstRun = state.isEmpty() || state.size() == 1 && state.containsKey(DELTA_LINK_KEY);
+        var isFirstRun = deltaScopeChanged || state.isEmpty() || state.size() == 1 && state.containsKey(deltaLinkKey);
 
         try {
             // Get the stored delta link from previous run (stored as a special entry)
             String storedDeltaLink = null;
-            var deltaEntry = state.get(DELTA_LINK_KEY);
+            var deltaEntry = state.get(deltaLinkKey);
             if (deltaEntry != null) {
                 storedDeltaLink = deltaEntry.version(); // Store delta link in version field
             }
@@ -274,9 +280,13 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                     throw new IllegalArgumentException(
                         String.format("Folder not found: %s. Please ensure the path exists in your drive", rPath), e);
                 } else if (e.getResponseStatusCode() == 410) {
+                    if (isFirstRun && storedDeltaLink == null) {
+                        runContext.logger().warn("Initial sync for path '{}' requires a resync; it will restart on the next poll", rPath);
+                        return Optional.empty();
+                    }
                     runContext.logger().warn("Delta link expired, clearing stored delta link and will start fresh next time");
                     // Remove the expired delta link from state
-                    state.remove(DELTA_LINK_KEY);
+                    state.remove(deltaLinkKey);
                     StatefulTriggerService.writeState(runContext, rStateKey, state, Optional.ofNullable(rStateTtl));
                     return Optional.empty();
                 } else if (e.getResponseStatusCode() == 401) {
@@ -323,8 +333,12 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                     page = fetchDeltaByLink(graphClient, nextLink);
                 } catch (ApiException e) {
                     if (e.getResponseStatusCode() == 410) {
+                        if (isFirstRun && storedDeltaLink == null) {
+                            runContext.logger().warn("Initial sync for path '{}' requires a resync at page {}; it will restart on the next poll", rPath, pageCount + 1);
+                            return Optional.empty();
+                        }
                         runContext.logger().warn("Delta link expired during pagination at page {}. Clearing delta link", pageCount + 1);
-                        state.remove(DELTA_LINK_KEY);
+                        state.remove(deltaLinkKey);
                         StatefulTriggerService.writeState(runContext, rStateKey, state, Optional.ofNullable(rStateTtl));
                         return Optional.empty();
                     } else if (e.getResponseStatusCode() == 429) {
@@ -354,6 +368,12 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 } else {
                     break;
                 }
+            }
+
+            // An incomplete first sync must not persist state, or the next poll fires for every unseen file
+            if (isFirstRun && newDeltaLink == null) {
+                runContext.logger().warn("Initial sync for path '{}' stopped before completion; it will restart on the next poll", rPath);
+                return Optional.empty();
             }
 
             // Process files and check state
@@ -388,9 +408,9 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 // for incremental syncs on subsequent runs.
                 runContext.logger().debug("Delta link received from Graph: {}", newDeltaLink);
 
-                var deltaLinkEntry = new StatefulTriggerService.Entry(DELTA_LINK_KEY, newDeltaLink,
+                var deltaLinkEntry = new StatefulTriggerService.Entry(deltaLinkKey, newDeltaLink,
                     Instant.now(), Instant.now());
-                state.put(DELTA_LINK_KEY, deltaLinkEntry);
+                state.put(deltaLinkKey, deltaLinkEntry);
             }
 
             // Save updated state
@@ -404,7 +424,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
 
                 // Diagnostic: show what the state entry contains for the delta key after write
-                var persisted = state.get(DELTA_LINK_KEY);
+                var persisted = state.get(deltaLinkKey);
                 runContext.logger().debug("Post-write state delta entry: {}", persisted != null ? persisted.version() : "null");
             } catch (Exception e) {
                 runContext.logger().error("Failed to save trigger state: {}", e.getMessage(), e);
@@ -473,17 +493,11 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         // drive item id for the Graph SDK and can lead to unexpected results. When the
         // configured path is "/" we call the delta on the root item directly.
         try {
+            var normalizedPath = normalizePath(path);
+            var itemId = normalizedPath.isEmpty() ? "root" : "root:/%s:".formatted(normalizedPath);
+
             if (driveId != null) {
-                var driveItems = graphClient.drives().byDriveId(driveId).items();
-
-                if ("/".equals(path) || path == null || path.trim().equals("")) {
-                    // Query delta on root directly
-                    return driveItems.byDriveItemId("root").delta().get();
-                }
-
-                // Normalize path to avoid double slashes and ensure correct formatting
-                String normalizedPath = path.replaceAll("^/+|/+$", "");
-                return driveItems.byDriveItemId("root:" + normalizedPath + ":").delta().get();
+                return graphClient.drives().byDriveId(driveId).items().byDriveItemId(itemId).delta().get();
             } else {
                 // For site-based access
                 var drive = graphClient.sites().bySiteId(siteId).drive().get();
@@ -498,7 +512,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 return graphClient.drives()
                     .byDriveId(siteDriveId)
                     .items()
-                    .byDriveItemId("root:" + path + ":")
+                    .byDriveItemId(itemId)
                     .delta()
                     .get();
             }
@@ -515,6 +529,15 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             }
             throw e;
         }
+    }
+
+    private static String deltaLinkKey(String driveOrSiteId, String path) {
+        var normalizedPath = normalizePath(path);
+        return "%s_%d_%s_%d_%s".formatted(DELTA_LINK_KEY, driveOrSiteId.length(), driveOrSiteId, normalizedPath.length(), normalizedPath);
+    }
+
+    private static String normalizePath(String path) {
+        return path == null ? "" : path.strip().replaceAll("^/+|/+$", "");
     }
 
     protected DeltaGetResponse fetchDeltaByLink(GraphServiceClient graphClient, String nextLink) throws Exception {
