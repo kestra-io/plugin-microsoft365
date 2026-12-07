@@ -38,7 +38,7 @@ tasks.withType(JavaCompile).configureEach {
 
 configurations.all {
     // SEC-0369: platform BOM pins guava 33.4.8-jre, remove once it ships >= 33.7.2.
-    resolutionStrategy.force "com.google.guava:guava:33.7.2-jre"
+    resolutionStrategy.force "com.google.guava:guava:33.8.0-jre"
 }
 
 dependencies {
@@ -111,8 +111,8 @@ dependencies {
     testImplementation "org.hamcrest:hamcrest"
     testImplementation "org.hamcrest:hamcrest-library"
     testImplementation group: 'com.devskiller.friendly-id', name: 'friendly-id'
-    testImplementation "org.mockito:mockito-core:5.24.0"
-    testImplementation "org.mockito:mockito-junit-jupiter:5.24.0"
+    testImplementation "org.mockito:mockito-core:5.25.0"
+    testImplementation "org.mockito:mockito-junit-jupiter:5.25.0"
     testImplementation "org.wiremock:wiremock-jetty12:3.13.2"
     testImplementation "org.bouncycastle:bcpkix-jdk18on"
 }
