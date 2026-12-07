@@ -280,6 +280,10 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                     throw new IllegalArgumentException(
                         String.format("Folder not found: %s. Please ensure the path exists in your drive", rPath), e);
                 } else if (e.getResponseStatusCode() == 410) {
+                    if (isFirstRun && storedDeltaLink == null) {
+                        runContext.logger().warn("Initial sync for path '{}' requires a resync; it will restart on the next poll", rPath);
+                        return Optional.empty();
+                    }
                     runContext.logger().warn("Delta link expired, clearing stored delta link and will start fresh next time");
                     // Remove the expired delta link from state
                     state.remove(deltaLinkKey);
@@ -329,6 +333,10 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                     page = fetchDeltaByLink(graphClient, nextLink);
                 } catch (ApiException e) {
                     if (e.getResponseStatusCode() == 410) {
+                        if (isFirstRun && storedDeltaLink == null) {
+                            runContext.logger().warn("Initial sync for path '{}' requires a resync at page {}; it will restart on the next poll", rPath, pageCount + 1);
+                            return Optional.empty();
+                        }
                         runContext.logger().warn("Delta link expired during pagination at page {}. Clearing delta link", pageCount + 1);
                         state.remove(deltaLinkKey);
                         StatefulTriggerService.writeState(runContext, rStateKey, state, Optional.ofNullable(rStateTtl));
@@ -362,7 +370,8 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
             }
 
-            // Without a delta link for this scope the next poll would no longer count as a first run and fire for every unseen file
+            // Without a delta link for this scope the next poll would no longer count as a first run and fire for every unseen file,
+            // so an incomplete initial sync, including the 410 branches above, leaves the persisted state untouched
             if (isFirstRun && newDeltaLink == null) {
                 runContext.logger().warn("Initial sync for path '{}' stopped before completion; it will restart on the next poll", rPath);
                 return Optional.empty();

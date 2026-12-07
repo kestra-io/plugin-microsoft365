@@ -13,6 +13,7 @@ import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.graph.sites.SitesRequestBuilder;
 import com.microsoft.graph.sites.item.SiteItemRequestBuilder;
 import com.microsoft.graph.sites.item.drive.DriveRequestBuilder;
+import com.microsoft.kiota.ApiExceptionBuilder;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.StatefulTriggerService;
@@ -173,20 +174,48 @@ class TriggerPathScopeTest {
         var context = TestsUtils.mockTrigger(runContextFactory, folderA);
         folderA.evaluate(context.getKey(), context.getValue());
 
-        var interrupted = spy(triggerFor(triggerId, "/B"));
-        doAnswer(invocation -> {
-            var firstPage = new DeltaGetResponse();
-            firstPage.setValue(new ArrayList<>(List.of(file("file-in-b"))));
-            firstPage.setOdataNextLink("https://next-page/B");
-            return firstPage;
-        }).when(interrupted).executeDeltaQuery(any(), any(), any(), any(), any());
-        doThrow(new RuntimeException("Graph unavailable")).when(interrupted).fetchDeltaByLink(any(), any());
+        var interrupted = triggerFailingOnSecondPage(triggerId, "/B", new RuntimeException("Graph unavailable"));
         interrupted.evaluate(context.getKey(), context.getValue());
 
         var folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of(file("file-in-b"), file("file-on-unfetched-page"))));
         var execution = folderB.evaluate(context.getKey(), context.getValue());
 
         assertThat(execution).isEmpty();
+    }
+
+    @Test
+    void shouldNotFireForExistingFilesWhenFirstSyncOfNewPathRequiresResync() throws Exception {
+        var triggerId = IdUtils.create();
+        var folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of(file("file-in-a"))));
+        var context = TestsUtils.mockTrigger(runContextFactory, folderA);
+        folderA.evaluate(context.getKey(), context.getValue());
+
+        var resyncRequired = new ApiExceptionBuilder().withMessage("resyncRequired").withResponseStatusCode(410).build();
+        var interrupted = triggerFailingOnSecondPage(triggerId, "/B", resyncRequired);
+        interrupted.evaluate(context.getKey(), context.getValue());
+
+        var folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of(file("file-in-b"), file("file-on-unfetched-page"))));
+        var execution = folderB.evaluate(context.getKey(), context.getValue());
+
+        assertThat(execution).isEmpty();
+    }
+
+    @Test
+    void shouldClearExpiredDeltaLinkWhenScopeHasNoFiles() throws Exception {
+        var triggerId = IdUtils.create();
+        var trigger = stubbedTrigger(triggerId, "/A", Map.of());
+        var context = TestsUtils.mockTrigger(runContextFactory, trigger);
+        trigger.evaluate(context.getKey(), context.getValue());
+
+        var expired = spy(triggerFor(triggerId, "/A"));
+        doThrow(new ApiExceptionBuilder().withMessage("resyncRequired").withResponseStatusCode(410).build())
+            .when(expired).executeDeltaQuery(any(), any(), any(), any(), any());
+        expired.evaluate(context.getKey(), context.getValue());
+
+        var afterExpiry = stubbedTrigger(triggerId, "/A", Map.of());
+        afterExpiry.evaluate(context.getKey(), context.getValue());
+
+        assertThat(deltaLinksPassedTo(afterExpiry, 1)).containsExactly((String) null);
     }
 
     @Test
@@ -234,6 +263,18 @@ class TriggerPathScopeTest {
             response.setOdataDeltaLink("https://delta-link%s".formatted(requestedPath));
             return response;
         }).when(trigger).executeDeltaQuery(any(), any(), any(), any(), any());
+        return trigger;
+    }
+
+    private Trigger triggerFailingOnSecondPage(String triggerId, String path, Exception failure) throws Exception {
+        var trigger = spy(triggerFor(triggerId, path));
+        doAnswer(invocation -> {
+            var firstPage = new DeltaGetResponse();
+            firstPage.setValue(new ArrayList<>(List.of(file("file-in-b"))));
+            firstPage.setOdataNextLink("https://next-page%s".formatted(path));
+            return firstPage;
+        }).when(trigger).executeDeltaQuery(any(), any(), any(), any(), any());
+        doThrow(failure).when(trigger).fetchDeltaByLink(any(), any());
         return trigger;
     }
 
