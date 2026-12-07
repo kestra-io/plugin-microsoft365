@@ -47,12 +47,12 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldAddressFolderFromDriveRootWhenDriveIdIsSet() throws Exception {
-        GraphServiceClient graphClient = mock(GraphServiceClient.class);
-        DrivesRequestBuilder drives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder drive = mock(DriveItemRequestBuilder.class);
-        ItemsRequestBuilder items = mock(ItemsRequestBuilder.class);
-        DriveItemItemRequestBuilder item = mock(DriveItemItemRequestBuilder.class);
-        DeltaRequestBuilder delta = mock(DeltaRequestBuilder.class);
+        var graphClient = mock(GraphServiceClient.class);
+        var drives = mock(DrivesRequestBuilder.class);
+        var drive = mock(DriveItemRequestBuilder.class);
+        var items = mock(ItemsRequestBuilder.class);
+        var item = mock(DriveItemItemRequestBuilder.class);
+        var delta = mock(DeltaRequestBuilder.class);
         when(graphClient.drives()).thenReturn(drives);
         when(drives.byDriveId(DRIVE_ID)).thenReturn(drive);
         when(drive.items()).thenReturn(items);
@@ -69,8 +69,8 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldReuseStoredDeltaLinkWhenPathIsUnchanged() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger trigger = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
+        var triggerId = IdUtils.create();
+        var trigger = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
         var context = TestsUtils.mockTrigger(runContextFactory, trigger);
 
         trigger.evaluate(context.getKey(), context.getValue());
@@ -81,12 +81,12 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldStartFreshDeltaQueryWhenPathChanges() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
+        var triggerId = IdUtils.create();
+        var folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
         var context = TestsUtils.mockTrigger(runContextFactory, folderA);
         folderA.evaluate(context.getKey(), context.getValue());
 
-        Trigger folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of()));
+        var folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of()));
         folderB.evaluate(context.getKey(), context.getValue());
 
         assertThat(deltaLinksPassedTo(folderB, 1)).containsExactly((String) null);
@@ -94,12 +94,12 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldReuseStoredDeltaLinkWhenPathDiffersOnlyByTrailingSlash() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger withoutSlash = stubbedTrigger(triggerId, "/A", Map.of());
+        var triggerId = IdUtils.create();
+        var withoutSlash = stubbedTrigger(triggerId, "/A", Map.of());
         var context = TestsUtils.mockTrigger(runContextFactory, withoutSlash);
         withoutSlash.evaluate(context.getKey(), context.getValue());
 
-        Trigger withSlash = stubbedTrigger(triggerId, "/A/", Map.of());
+        var withSlash = stubbedTrigger(triggerId, "/A/", Map.of());
         withSlash.evaluate(context.getKey(), context.getValue());
 
         assertThat(deltaLinksPassedTo(withSlash, 1)).containsExactly("https://delta-link/A");
@@ -107,12 +107,12 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldStartFreshDeltaQueryWhenDriveAndPathSplitDifferently() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger first = stubbedTrigger(triggerId, "d:/a", "/b", Map.of());
+        var triggerId = IdUtils.create();
+        var first = stubbedTrigger(triggerId, "d:/a", "/b", Map.of());
         var context = TestsUtils.mockTrigger(runContextFactory, first);
         first.evaluate(context.getKey(), context.getValue());
 
-        Trigger second = stubbedTrigger(triggerId, "d", "/a:/b", Map.of());
+        var second = stubbedTrigger(triggerId, "d", "/a:/b", Map.of());
         second.evaluate(context.getKey(), context.getValue());
 
         assertThat(deltaLinksPassedTo(second, 1)).containsExactly((String) null);
@@ -120,23 +120,23 @@ class TriggerPathScopeTest {
 
     @Test
     void shouldNotFireForExistingFilesWhenPathChanges() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of(file("file-in-a"))));
+        var triggerId = IdUtils.create();
+        var folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of(file("file-in-a"))));
         var context = TestsUtils.mockTrigger(runContextFactory, folderA);
         folderA.evaluate(context.getKey(), context.getValue());
 
-        Trigger folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of(file("file-in-b"))));
-        Optional<Execution> execution = folderB.evaluate(context.getKey(), context.getValue());
+        var folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of(file("file-in-b"))));
+        var execution = folderB.evaluate(context.getKey(), context.getValue());
 
         assertThat(execution).isEmpty();
     }
 
     @Test
     void shouldIgnoreDeltaLinkWhenStoredWithoutScope() throws Exception {
-        String triggerId = IdUtils.create();
-        Trigger trigger = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
+        var triggerId = IdUtils.create();
+        var trigger = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
         var context = TestsUtils.mockTrigger(runContextFactory, trigger);
-        Map<String, StatefulTriggerService.Entry> legacyState = new HashMap<>();
+        var legacyState = new HashMap<String, StatefulTriggerService.Entry>();
         legacyState.put("__graphDeltaLink", new StatefulTriggerService.Entry(
             "__graphDeltaLink", "https://drive-wide-delta-link", Instant.now(), Instant.now()));
         StatefulTriggerService.writeState(context.getKey().getRunContext(), stateKey(triggerId), legacyState, Optional.empty());
@@ -168,19 +168,19 @@ class TriggerPathScopeTest {
     }
 
     private Trigger stubbedTrigger(String triggerId, String driveId, String path, Map<String, List<DriveItem>> filesByPath) throws Exception {
-        Trigger trigger = spy(triggerFor(triggerId, driveId, path));
+        var trigger = spy(triggerFor(triggerId, driveId, path));
         doAnswer(invocation -> {
             String requestedPath = invocation.getArgument(3);
-            DeltaGetResponse response = new DeltaGetResponse();
+            var response = new DeltaGetResponse();
             response.setValue(new ArrayList<>(filesByPath.getOrDefault(requestedPath, List.of())));
-            response.setOdataDeltaLink("https://delta-link" + requestedPath);
+            response.setOdataDeltaLink("https://delta-link%s".formatted(requestedPath));
             return response;
         }).when(trigger).executeDeltaQuery(any(), any(), any(), any(), any());
         return trigger;
     }
 
     private static String stateKey(String triggerId) {
-        return "oneshare-path-scope-" + triggerId;
+        return "oneshare-path-scope-%s".formatted(triggerId);
     }
 
     private static List<String> deltaLinksPassedTo(Trigger trigger, int calls) throws Exception {
@@ -190,9 +190,9 @@ class TriggerPathScopeTest {
     }
 
     private static DriveItem file(String id) {
-        DriveItem item = new DriveItem();
+        var item = new DriveItem();
         item.setId(id);
-        item.setName(id + ".txt");
+        item.setName("%s.txt".formatted(id));
         item.setFile(new File());
         item.setETag("v1");
         item.setLastModifiedDateTime(OffsetDateTime.now());
