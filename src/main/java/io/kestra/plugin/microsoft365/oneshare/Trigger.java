@@ -362,6 +362,12 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
             }
 
+            // Without a delta link for this scope the next poll would no longer count as a first run and fire for every unseen file
+            if (isFirstRun && newDeltaLink == null) {
+                runContext.logger().warn("Initial sync for path '{}' stopped before completion; it will restart on the next poll", rPath);
+                return Optional.empty();
+            }
+
             // Process files and check state
             List<OneShareFile> filesToTrigger = new ArrayList<>();
             for (DriveItem item : allItems) {
@@ -479,16 +485,11 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         // drive item id for the Graph SDK and can lead to unexpected results. When the
         // configured path is "/" we call the delta on the root item directly.
         try {
+            var normalizedPath = normalizePath(path);
+            var itemId = normalizedPath.isEmpty() ? "root" : "root:/%s:".formatted(normalizedPath);
+
             if (driveId != null) {
-                var driveItems = graphClient.drives().byDriveId(driveId).items();
-
-                var normalizedPath = normalizePath(path);
-                if (normalizedPath.isEmpty()) {
-                    // Query delta on root directly
-                    return driveItems.byDriveItemId("root").delta().get();
-                }
-
-                return driveItems.byDriveItemId("root:/%s:".formatted(normalizedPath)).delta().get();
+                return graphClient.drives().byDriveId(driveId).items().byDriveItemId(itemId).delta().get();
             } else {
                 // For site-based access
                 var drive = graphClient.sites().bySiteId(siteId).drive().get();
@@ -503,7 +504,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 return graphClient.drives()
                     .byDriveId(siteDriveId)
                     .items()
-                    .byDriveItemId("root:" + path + ":")
+                    .byDriveItemId(itemId)
                     .delta()
                     .get();
             }

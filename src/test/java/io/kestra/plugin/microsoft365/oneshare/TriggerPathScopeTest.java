@@ -6,11 +6,14 @@ import com.microsoft.graph.drives.item.items.ItemsRequestBuilder;
 import com.microsoft.graph.drives.item.items.item.DriveItemItemRequestBuilder;
 import com.microsoft.graph.drives.item.items.item.delta.DeltaGetResponse;
 import com.microsoft.graph.drives.item.items.item.delta.DeltaRequestBuilder;
+import com.microsoft.graph.models.Drive;
 import com.microsoft.graph.models.DriveItem;
 import com.microsoft.graph.models.File;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.graph.sites.SitesRequestBuilder;
+import com.microsoft.graph.sites.item.SiteItemRequestBuilder;
+import com.microsoft.graph.sites.item.drive.DriveRequestBuilder;
 import io.kestra.core.junit.annotations.KestraTest;
-import io.kestra.core.models.executions.Execution;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.StatefulTriggerService;
 import io.kestra.core.runners.RunContextFactory;
@@ -32,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -62,7 +66,38 @@ class TriggerPathScopeTest {
 
         triggerFor(IdUtils.create(), "/Documents/Reports").executeDeltaQuery(graphClient, DRIVE_ID, null, "/Documents/Reports", null);
 
-        ArgumentCaptor<String> itemId = ArgumentCaptor.forClass(String.class);
+        var itemId = ArgumentCaptor.forClass(String.class);
+        verify(items).byDriveItemId(itemId.capture());
+        assertThat(itemId.getValue()).isEqualTo("root:/Documents/Reports:");
+    }
+
+    @Test
+    void shouldNormalizeFolderPathWhenSiteIdIsSet() throws Exception {
+        var graphClient = mock(GraphServiceClient.class);
+        var sites = mock(SitesRequestBuilder.class);
+        var site = mock(SiteItemRequestBuilder.class);
+        var siteDrive = mock(DriveRequestBuilder.class);
+        var drives = mock(DrivesRequestBuilder.class);
+        var drive = mock(DriveItemRequestBuilder.class);
+        var items = mock(ItemsRequestBuilder.class);
+        var item = mock(DriveItemItemRequestBuilder.class);
+        var delta = mock(DeltaRequestBuilder.class);
+        var resolvedDrive = new Drive();
+        resolvedDrive.setId(DRIVE_ID);
+        when(graphClient.sites()).thenReturn(sites);
+        when(sites.bySiteId("test-site")).thenReturn(site);
+        when(site.drive()).thenReturn(siteDrive);
+        when(siteDrive.get()).thenReturn(resolvedDrive);
+        when(graphClient.drives()).thenReturn(drives);
+        when(drives.byDriveId(DRIVE_ID)).thenReturn(drive);
+        when(drive.items()).thenReturn(items);
+        when(items.byDriveItemId(anyString())).thenReturn(item);
+        when(item.delta()).thenReturn(delta);
+        when(delta.get()).thenReturn(new DeltaGetResponse());
+
+        triggerFor(IdUtils.create(), "/Documents/Reports/").executeDeltaQuery(graphClient, null, "test-site", "/Documents/Reports/", null);
+
+        var itemId = ArgumentCaptor.forClass(String.class);
         verify(items).byDriveItemId(itemId.capture());
         assertThat(itemId.getValue()).isEqualTo("root:/Documents/Reports:");
     }
@@ -132,6 +167,29 @@ class TriggerPathScopeTest {
     }
 
     @Test
+    void shouldNotFireForExistingFilesWhenFirstSyncOfNewPathIsInterrupted() throws Exception {
+        var triggerId = IdUtils.create();
+        var folderA = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of(file("file-in-a"))));
+        var context = TestsUtils.mockTrigger(runContextFactory, folderA);
+        folderA.evaluate(context.getKey(), context.getValue());
+
+        var interrupted = spy(triggerFor(triggerId, "/B"));
+        doAnswer(invocation -> {
+            var firstPage = new DeltaGetResponse();
+            firstPage.setValue(new ArrayList<>(List.of(file("file-in-b"))));
+            firstPage.setOdataNextLink("https://next-page/B");
+            return firstPage;
+        }).when(interrupted).executeDeltaQuery(any(), any(), any(), any(), any());
+        doThrow(new RuntimeException("Graph unavailable")).when(interrupted).fetchDeltaByLink(any(), any());
+        interrupted.evaluate(context.getKey(), context.getValue());
+
+        var folderB = stubbedTrigger(triggerId, "/B", Map.of("/B", List.of(file("file-in-b"), file("file-on-unfetched-page"))));
+        var execution = folderB.evaluate(context.getKey(), context.getValue());
+
+        assertThat(execution).isEmpty();
+    }
+
+    @Test
     void shouldIgnoreDeltaLinkWhenStoredWithoutScope() throws Exception {
         var triggerId = IdUtils.create();
         var trigger = stubbedTrigger(triggerId, "/A", Map.of("/A", List.of()));
@@ -184,7 +242,7 @@ class TriggerPathScopeTest {
     }
 
     private static List<String> deltaLinksPassedTo(Trigger trigger, int calls) throws Exception {
-        ArgumentCaptor<String> deltaLink = ArgumentCaptor.forClass(String.class);
+        var deltaLink = ArgumentCaptor.forClass(String.class);
         verify(trigger, times(calls)).executeDeltaQuery(any(), any(), any(), any(), deltaLink.capture());
         return deltaLink.getAllValues();
     }
