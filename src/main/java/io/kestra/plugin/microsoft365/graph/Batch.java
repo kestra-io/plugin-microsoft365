@@ -204,7 +204,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         description = """
             Template of the request to send for each item. When set, each entry of `from` is an item (any object, e.g. a row produced by a query or a transformation) rather than a request, and the
             template is rendered once per item with the item available as `row` and its position as `index`.
-            This replaces a `ForEachItem` calling a subflow for each row: all the items are sent through batches.
+            This replaces a loop calling a subflow for each row: all the items are sent through batches.
             """
     )
     @PluginProperty(group = "main")
