@@ -139,6 +139,9 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
                 tasks:
                   - id: members
                     type: io.kestra.plugin.microsoft365.graph.Request
+                    tenantId: "{{ secret('AZURE_TENANT_ID') }}"
+                    clientId: "{{ secret('AZURE_CLIENT_ID') }}"
+                    clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
                     path: "/groups/{{ inputs.groupId }}/members/microsoft.graph.user"
                     queryParameters:
                       $select: id
@@ -147,6 +150,9 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
 
                   - id: update
                     type: io.kestra.plugin.microsoft365.graph.Batch
+                    tenantId: "{{ secret('AZURE_TENANT_ID') }}"
+                    clientId: "{{ secret('AZURE_CLIENT_ID') }}"
+                    clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
                     from: "{{ outputs.members.uri }}"
                     requestTemplate:
                       method: PATCH
@@ -162,13 +168,6 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
                   - id: log
                     type: io.kestra.plugin.core.log.Log
                     message: "{{ outputs.update.successCount }} updated, {{ outputs.update.errorCount }} errors"
-
-                pluginDefaults:
-                  - type: io.kestra.plugin.microsoft365
-                    values:
-                      tenantId: "{{ secret('AZURE_TENANT_ID') }}"
-                      clientId: "{{ secret('AZURE_CLIENT_ID') }}"
-                      clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
                 """
         )
     },

@@ -56,7 +56,7 @@ import java.util.Map;
 @Plugin(
     examples = {
         @Example(
-            title = "List all the users of the tenant, with the authentication shared through plugin defaults",
+            title = "List all the users of the tenant into an ION file",
             full = true,
             code = """
                 id: graph_list_users
@@ -65,6 +65,9 @@ import java.util.Map;
                 tasks:
                   - id: users
                     type: io.kestra.plugin.microsoft365.graph.Request
+                    tenantId: "{{ secret('AZURE_TENANT_ID') }}"
+                    clientId: "{{ secret('AZURE_CLIENT_ID') }}"
+                    clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
                     path: /users
                     queryParameters:
                       $select: id,displayName,mail,department
@@ -74,13 +77,6 @@ import java.util.Map;
                   - id: log
                     type: io.kestra.plugin.core.log.Log
                     message: "{{ outputs.users.count }} users written to {{ outputs.users.uri }}"
-
-                pluginDefaults:
-                  - type: io.kestra.plugin.microsoft365
-                    values:
-                      tenantId: "{{ secret('AZURE_TENANT_ID') }}"
-                      clientId: "{{ secret('AZURE_CLIENT_ID') }}"
-                      clientSecret: "{{ secret('AZURE_CLIENT_SECRET') }}"
                 """
         ),
         @Example(
