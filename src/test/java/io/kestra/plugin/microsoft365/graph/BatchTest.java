@@ -533,16 +533,68 @@ class BatchTest extends AbstractGraphApiTest {
         assertThat(output.getErrorCount(), is(1));
         var response = output.getResponses().getFirst();
         assertThat(response.get("status"), is(404));
-        assertThat(((Map<?, ?>) ((Map<?, ?>) response.get("body")).get("error")).get("code"), is("nextPageFailed"));
+        var body = (Map<?, ?>) response.get("body");
+        assertThat(((Map<?, ?>) body.get("error")).get("code"), is("nextPageFailed"));
+        // the items already read are kept, with the link of the failed page to resume from
+        assertThat(((List<?>) body.get("value")).stream().map(v -> ((Map<?, ?>) v).get("userId")).toList(), contains("u1"));
+        assertThat(body.get("@odata.nextLink"), is(membersPage("p2")));
     }
 
     @Test
-    void doesNotFollowNextLinksOfWriteRequests() throws Exception {
-        stubFirstPage("1", "[]", membersPage("p2"));
+    void failedNextPageFailsTheTaskByDefault() throws Exception {
+        stubFirstPage("t1", "[{\"userId\":\"u1\"}]", membersPage("p2"));
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/teams/t1/members")).withQueryParam("$skiptoken", equalTo("p2"))
+            .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/json")
+                .withBody("{\"error\":{\"code\":\"NotFound\",\"message\":\"gone\"}}")));
 
-        withWireMock(batch(List.of(Map.of("method", "POST", "url", "/teams/t1/members", "body", Map.of()))).build()).run(runContext());
+        var task = withWireMock(batch(List.of(Map.of("id", "t1", "url", "/teams/t1/members"))).build());
+        var e = assertThrows(GraphRequestException.class, () -> task.run(runContext()));
 
+        assertThat(e.getStatusCode(), is(404));
+    }
+
+    @Test
+    void followsTheNextPagesOfCollectionsReturnedByAnyMethod() throws Exception {
+        // e.g. a POST action returning a paginated collection: the next pages are read with GET, like in Request
+        var nextLink = "%s%s/users/u1/getMemberGroups?$skiptoken=p2".formatted(wm.baseUrl(), GRAPH);
+        stubFirstPage("1", "[\"g1\"]", nextLink);
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users/u1/getMemberGroups")).withQueryParam("$skiptoken", equalTo("p2"))
+            .willReturn(okJson("{\"value\":[\"g2\"]}")));
+
+        var output = withWireMock(batch(List.of(Map.of("method", "POST", "url", "/users/u1/getMemberGroups", "body", Map.of("securityEnabledOnly", false))))
+            .build()).run(runContext());
+
+        assertThat(((Map<?, ?>) output.getResponses().getFirst().get("body")).get("value"), is(List.of("g1", "g2")));
+    }
+
+    @Test
+    void doesNotPaginateObjectsThatAreNotCollections() throws Exception {
+        // an entity with a `value` property is not a collection: no next page is fetched
+        wm.stubFor(post(urlPathEqualTo(BATCH)).willReturn(okJson("{\"responses\":[%s]}".formatted(
+            ok("1", "{\"id\":\"x\",\"value\":[],\"@odata.nextLink\":\"%s\"}".formatted(membersPage("p2")))))));
+
+        var output = withWireMock(batch(List.of(Map.of("url", "/some/entity"))).build()).run(runContext());
+
+        assertThat(((Map<?, ?>) output.getResponses().getFirst().get("body")).get("@odata.nextLink"), is(membersPage("p2")));
         wm.verify(0, getRequestedFor(urlPathEqualTo(GRAPH + "/teams/t1/members")));
+    }
+
+    @Test
+    void keepsTheDeltaLinkOfTheLastPage() throws Exception {
+        var nextLink = "%s%s/groups/delta?$skiptoken=p2".formatted(wm.baseUrl(), GRAPH);
+        var deltaLink = "%s%s/groups/delta?$deltatoken=d1".formatted(wm.baseUrl(), GRAPH);
+        wm.stubFor(post(urlPathEqualTo(BATCH)).willReturn(okJson("{\"responses\":[%s]}".formatted(
+            ok("g", "{\"@odata.context\":\"ctx\",\"value\":[{\"id\":\"1\"}],\"@odata.nextLink\":\"%s\"}".formatted(nextLink))))));
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/groups/delta")).withQueryParam("$skiptoken", equalTo("p2"))
+            .willReturn(okJson("{\"@odata.context\":\"ctx\",\"value\":[{\"id\":\"2\"}],\"@odata.deltaLink\":\"%s\"}".formatted(deltaLink))));
+
+        var output = withWireMock(batch(List.of(Map.of("id", "g", "url", "/groups/delta?$select=id"))).build()).run(runContext());
+
+        var body = (Map<?, ?>) output.getResponses().getFirst().get("body");
+        assertThat(body.get("@odata.deltaLink"), is(deltaLink));
+        assertThat(body.get("@odata.context"), is("ctx"));
+        assertThat(body.containsKey("@odata.nextLink"), is(false));
+        assertThat((List<?>) body.get("value"), hasSize(2));
     }
 
     private static String failed(String id, int status) {

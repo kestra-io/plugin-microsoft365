@@ -65,8 +65,9 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
           `POST` could create a duplicate);
         - the token is acquired and renewed automatically, and the `$batch` calls themselves are retried when throttled;
         - `$batch` never follows the pagination of its responses: with `fetchAllPages` (default `true`), the task fetches
-          the next pages of each successful `GET` collection response (`@odata.nextLink`) and merges them into its
-          `value`, so that e.g. the members of every team are complete even for large teams.
+          the next pages of each successful collection response (`@odata.nextLink`), whatever the method of the request,
+          and merges them into its `value`, so that e.g. the members of every team are complete even for large teams;
+          the `@odata.deltaLink` of a delta query, only sent on the last page, is kept in the body.
 
         With `failOnError: false`, a `$batch` call that fails as a whole (e.g. HTTP 400 for a malformed request, or
         Graph unavailable) does not stop the task: each request of that batch is reported with the status and the
@@ -256,11 +257,16 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
     @Schema(
         title = "Follow the pagination of collection responses",
         description = """
-            `$batch` returns only the first page of a collection. When `true` (default), for each successful `GET` response
-            whose body has a `value` array and an `@odata.nextLink`, the next pages are fetched (outside of `$batch`, with
-            the same headers as the request) until the last one, and their items are appended to `value`;
-            `@odata.nextLink` is then removed from the body. When `false`, responses are returned as Graph sent them.
-            A next page that fails makes the task fail, or marks the response as failed when `failOnError` is `false`.
+            `$batch` returns only the first page of a collection. When `true` (default), for each successful collection
+            response (a `value` array and only `@` annotations besides it) that has an `@odata.nextLink`, whatever the
+            method of the request, the next pages are fetched with `GET` (outside of `$batch`, with the same headers as
+            the request) until the last one, and their items are appended to `value`. `@odata.nextLink` is then removed
+            from the body, and the annotations of the last page, such as the `@odata.deltaLink` of a delta query, are
+            added to it. When `false`, responses are returned as Graph sent them.
+
+            A next page that fails makes the task fail. With `failOnError: false`, the response is marked as failed
+            instead (status of the failed page, or `502`): its body keeps the items read so far in `value`, the link of
+            the page that failed in `@odata.nextLink` (to resume from it) and the `error`.
             """
     )
     @NotNull
@@ -270,7 +276,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
 
     @Schema(
         title = "Fail the task when a request fails",
-        description = "When `true` (default), the task fails if at least one request ends with an HTTP status of 400 or more. When `false`, the task succeeds and the failures are reported in `errorCount` and in the responses."
+        description = "When `true` (default), the task fails if at least one request ends with an HTTP status of 400 or more. When `false`, the task succeeds and the failures are reported in `errorCount` and in the responses: check the `status` of each response before using its `body`, since the body of a failed response holds an `error` and may hold partial data."
     )
     @NotNull
     @Builder.Default
@@ -696,52 +702,61 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         }
 
         var pages = new AtomicInteger();
-        var futures = new LinkedHashMap<BatchItem, Future<List<Object>>>();
+        var futures = new LinkedHashMap<BatchItem, Future<Pages>>();
         for (var item : paginated) {
             var response = results.get(item.id());
-            futures.put(item, executor.submit(() -> allValues(runContext, api, item, response, pages)));
+            futures.put(item, executor.submit(() -> allPages(runContext, api, item, response, pages)));
         }
 
         for (var entry : futures.entrySet()) {
             var item = entry.getKey();
             var response = results.get(item.id());
+            Pages read;
             try {
-                var values = entry.getValue().get();
-                var merged = new LinkedHashMap<String, Object>();
-                ((Map<?, ?>) response.get("body")).forEach((k, v) -> merged.put(String.valueOf(k), v));
-                merged.put("value", values);
-                merged.remove("@odata.nextLink");
-                var completed = new LinkedHashMap<String, Object>(response);
-                completed.put("body", merged);
-                results.put(item.id(), completed);
+                read = entry.getValue().get();
             } catch (ExecutionException e) {
-                if (!(e.getCause() instanceof GraphRequestException) && !(e.getCause() instanceof IllegalStateException)) {
-                    throw e.getCause() instanceof Exception cause ? cause : e;
-                }
-                var cause = (RuntimeException) e.getCause();
-                if (failOnError) {
-                    throw cause;
-                }
-                runContext.logger().warn("Request '{}': could not fetch the next pages: {}", item.id(), cause.getMessage());
-                var failed = new LinkedHashMap<String, Object>(response);
-                failed.put("status", cause instanceof GraphRequestException g && g.getStatusCode() > 0 ? g.getStatusCode() : 502);
-                failed.put("body", Map.of("error", Map.of("code", "nextPageFailed", "message", String.valueOf(cause.getMessage()))));
-                results.put(item.id(), failed);
+                throw e.getCause() instanceof Exception cause ? cause : e;
             }
+
+            var body = new LinkedHashMap<String, Object>();
+            ((Map<?, ?>) response.get("body")).forEach((k, v) -> body.put(String.valueOf(k), v));
+            body.remove("@odata.nextLink");
+            body.putAll(read.lastAnnotations());
+            body.put("value", read.values());
+
+            var merged = new LinkedHashMap<String, Object>(response);
+            if (read.error() != null) {
+                if (failOnError) {
+                    throw read.error();
+                }
+                runContext.logger().warn("Request '{}': could not fetch all the pages: {}", item.id(), read.error().getMessage());
+                // the items already read are kept, with the link of the page that failed, so that the caller can resume
+                body.put("@odata.nextLink", read.failedLink());
+                body.put("error", Map.of("code", "nextPageFailed", "message", String.valueOf(read.error().getMessage())));
+                merged.put("status", read.error() instanceof GraphRequestException g && g.getStatusCode() > 0 ? g.getStatusCode() : 502);
+            }
+            merged.put("body", body);
+            results.put(item.id(), merged);
         }
         return pages.get();
     }
 
     private static boolean hasNextPage(BatchItem item, Map<String, Object> response) {
-        return "GET".equals(item.method())
-            && isSuccess(status(response))
+        // like Request: any successful collection response is paginated, whatever the method (next pages are always GET)
+        return isSuccess(status(response))
             && response.get("body") instanceof Map<?, ?> body
-            && body.get("value") instanceof List<?>
+            && Request.isCollection(body)
             && body.get("@odata.nextLink") != null;
     }
 
-    /** Reads the next pages of a collection response and returns the items of all its pages, the first one included. */
-    private static List<Object> allValues(RunContext runContext, GraphApiClient api, BatchItem item, Map<String, Object> response, AtomicInteger pages) throws Exception {
+    /**
+     * Items of all the pages of a collection, the first one included, and the annotations of the last page read (e.g.
+     * {@code @odata.deltaLink}, which Graph only sends on the last page). When a page fails, the items read so far are
+     * returned with the link of the failed page and the error.
+     */
+    record Pages(List<Object> values, Map<String, Object> lastAnnotations, String failedLink, RuntimeException error) {}
+
+    private static Pages allPages(RunContext runContext, GraphApiClient api, BatchItem item, Map<String, Object> response, AtomicInteger pages) {
         var body = (Map<?, ?>) response.get("body");
         var values = new ArrayList<Object>((List<?>) body.get("value"));
         var headers = new LinkedHashMap<>(item.headers());
@@ -751,21 +766,37 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         var page = 1;
         while (nextLink != null) {
             page++;
-            // the token must only ever be sent to the Graph host
-            if (!api.targetsGraph(nextLink)) {
-                throw new IllegalStateException("Request '%s': next page link '%s' does not target %s".formatted(item.id(), nextLink, api.root()));
+            try {
+                // the token must only ever be sent to the Graph host
+                if (!api.targetsGraph(nextLink)) {
+                    throw new IllegalStateException("Request '%s': next page link '%s' does not target %s".formatted(item.id(), nextLink, api.root()));
+                }
+                var raw = api.send(HttpMethodType.GET.toKiota(), nextLink, headers, null,
+                    "fetch page %d of the batch request '%s' (%s)".formatted(page, item.id(), item.url()));
+                if (!(GraphApiClient.parseJson(raw).orElse(null) instanceof Map<?, ?> next) || !(next.get("value") instanceof List<?> nextValues)) {
+                    throw new IllegalStateException("Request '%s': page %d is not a collection (no `value` array)".formatted(item.id(), page));
+                }
+                values.addAll(nextValues);
+                pages.incrementAndGet();
+                nextLink = next.get("@odata.nextLink") != null ? String.valueOf(next.get("@odata.nextLink")) : null;
+                if (nextLink == null) {
+                    var annotations = new LinkedHashMap<String, Object>();
+                    next.forEach((k, v) -> {
+                        var key = String.valueOf(k);
+                        if (key.startsWith("@") && !key.equals("@odata.nextLink")) {
+                            annotations.put(key, v);
+                        }
+                    });
+                    runContext.logger().debug("Request '{}': {} items over {} page(s)", item.id(), values.size(), page);
+                    return new Pages(values, annotations, null, null);
+                }
+            } catch (GraphRequestException | IllegalStateException e) {
+                return new Pages(values, Map.of(), nextLink, e);
+            } catch (IOException e) {
+                return new Pages(values, Map.of(), nextLink, new IllegalStateException("Request '%s': page %d could not be read: %s".formatted(item.id(), page, e.getMessage()), e));
             }
-            var raw = api.send(HttpMethodType.GET.toKiota(), nextLink, headers, null,
-                "fetch page %d of the batch request '%s' (%s)".formatted(page, item.id(), item.url()));
-            if (!(GraphApiClient.parseJson(raw).orElse(null) instanceof Map<?, ?> next) || !(next.get("value") instanceof List<?> nextValues)) {
-                throw new IllegalStateException("Request '%s': page %d is not a collection (no `value` array)".formatted(item.id(), page));
-            }
-            values.addAll(nextValues);
-            nextLink = next.get("@odata.nextLink") != null ? String.valueOf(next.get("@odata.nextLink")) : null;
-            pages.incrementAndGet();
         }
-        runContext.logger().debug("Request '{}': {} items over {} page(s)", item.id(), values.size(), page);
-        return values;
+        return new Pages(values, Map.of(), null, null);
     }
 
     static boolean isSuccess(int status) {
