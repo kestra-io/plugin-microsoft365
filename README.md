@@ -43,8 +43,12 @@
 ## What
 
 - Provides plugin components under `io.kestra.plugin.microsoft365`.
-- Covers Microsoft Graph-based integrations for Outlook, OneShare and SharePoint file operations, and Teams notifications.
+- Covers Microsoft Graph-based integrations for Outlook, OneShare and SharePoint file operations, Teams notifications, and Microsoft Defender XDR alerts, incidents and advanced hunting.
 - Includes classes such as `Send`, `MailReceivedTrigger`, `Upload`, `Trigger`, and `TeamsIncomingWebhook`.
+- Provides generic Microsoft Graph tasks for any endpoint not covered by a dedicated task:
+  - `graph.Request` calls one endpoint (`v1.0` or `beta`) and follows its pagination.
+  - `graph.Batch` sends any number of requests through JSON batching (`$batch`), optionally one request per row of a file.
+  - By default only throttled requests (HTTP 429) are retried, so a request never runs twice; `retryMode: TRANSIENT_ERRORS` also retries HTTP 503 and 504.
 
 ## Documentation
 * Full documentation can be found under: [kestra.io/docs](https://kestra.io/docs)
