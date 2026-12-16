@@ -12,6 +12,8 @@ import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -222,7 +224,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
     @NotNull
     @Builder.Default
     @PluginProperty(group = "processing")
-    private Property<Integer> batchSize = Property.ofValue(GRAPH_MAX_BATCH_SIZE);
+    private Property<@Min(1) @Max(20) Integer> batchSize = Property.ofValue(GRAPH_MAX_BATCH_SIZE);
 
     @Schema(
         title = "Number of batches sent in parallel",
@@ -231,7 +233,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
     @NotNull
     @Builder.Default
     @PluginProperty(group = "processing")
-    private Property<Integer> concurrency = Property.ofValue(1);
+    private Property<@Min(1) @Max(10) Integer> concurrency = Property.ofValue(1);
 
     @Schema(
         title = "Maximum number of retries of a throttled request",
@@ -240,7 +242,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
     @NotNull
     @Builder.Default
     @PluginProperty(group = "reliability")
-    private Property<Integer> maxRetries = Property.ofValue(5);
+    private Property<@Min(0) Integer> maxRetries = Property.ofValue(5);
 
     @Schema(
         title = "Number of requests per window",
@@ -256,7 +258,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
     @NotNull
     @Builder.Default
     @PluginProperty(group = "processing")
-    private Property<Integer> windowSize = Property.ofValue(DEFAULT_WINDOW_SIZE);
+    private Property<@Min(1) Integer> windowSize = Property.ofValue(DEFAULT_WINDOW_SIZE);
 
     @Schema(
         title = "Follow the pagination of collection responses",
@@ -457,6 +459,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         return response;
     }
 
+    // also checked at runtime: @Min/@Max on a Property are enforced from Kestra 2.x only, and never on a rendered expression
     private static int requireBetween(String property, int value, int min, int max) {
         if (value < min || value > max) {
             var range = max == Integer.MAX_VALUE ? "greater than or equal to %d".formatted(min) : "between %d and %d".formatted(min, max);

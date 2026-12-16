@@ -64,6 +64,23 @@ class RequestTest extends AbstractGraphApiTest {
         assertThat(modelValidator.isValid(flow).map(Throwable::getMessage).orElse(null), nullValue());
     }
 
+    @Test
+    void exposesTheHeadersOfAnAcceptedResponse() throws Exception {
+        // e.g. a team creation: no body, the operation to follow is in Location and the new team in Content-Location
+        wm.stubFor(post(urlPathEqualTo(GRAPH + "/teams")).willReturn(aResponse().withStatus(202)
+            .withHeader("Location", "/teams('t1')/operations('op1')")
+            .withHeader("Content-Location", "/teams('t1')")));
+
+        var output = withWireMock(request("/teams")
+            .method(Property.ofValue(HttpMethodType.POST))
+            .body(Property.ofValue(Map.of("displayName", "T")))
+            .build()).run(runContext());
+
+        assertThat(output.getCount(), is(0));
+        assertThat(output.getHeaders().get("location"), contains("/teams('t1')/operations('op1')"));
+        assertThat(output.getHeaders().get("content-location"), contains("/teams('t1')"));
+    }
+
     private static Request.RequestBuilder<?, ?> request(String path) {
         return Request.builder().id(IdUtils.create()).type(Request.class.getName()).path(Property.ofValue(path));
     }

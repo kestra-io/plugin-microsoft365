@@ -9,6 +9,7 @@ import com.microsoft.kiota.ApiException;
 import com.microsoft.kiota.HttpMethod;
 import com.microsoft.kiota.RequestAdapter;
 import com.microsoft.kiota.RequestInformation;
+import com.microsoft.kiota.http.middleware.options.HeadersInspectionOption;
 import com.microsoft.kiota.http.middleware.options.RetryHandlerOption;
 import com.microsoft.kiota.serialization.Parsable;
 import com.microsoft.kiota.serialization.ParsableFactory;
@@ -25,9 +26,11 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 // Goes through the SDK request adapter to get its token renewal and its retry handler, configured by the RetryMode
@@ -138,7 +141,7 @@ final class GraphApiClient {
 
     // A readOnly call is retried like a GET on HTTP 503 and 504, whatever its method
     byte[] send(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, boolean readOnly) throws IOException {
-        try (InputStream response = open(method, url, headers, body, action, readOnly)) {
+        try (InputStream response = open(method, url, headers, body, action, readOnly, null)) {
             if (response == null) {
                 return null;
             }
@@ -147,17 +150,28 @@ final class GraphApiClient {
         }
     }
 
-    // Streams the response to a file so that a large content is never held in memory, returns the number of bytes
-    long sendToFile(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, File file) throws IOException {
-        try (InputStream response = open(method, url, headers, body, action, method == HttpMethod.GET)) {
-            if (response == null) {
-                return 0;
-            }
-            return Files.copy(response, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    // Number of bytes written to the file (0 without content) and headers of the response, e.g. the Location of a 202
+    record FileResponse(long size, Map<String, List<String>> headers) {
+    }
+
+    // Streams the response to a file so that a large content is never held in memory
+    FileResponse sendToFile(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, File file) throws IOException {
+        var inspection = new HeadersInspectionOption(false, true);
+        try (InputStream response = open(method, url, headers, body, action, method == HttpMethod.GET, inspection)) {
+            var size = response == null ? 0 : Files.copy(response, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return new FileResponse(size, responseHeaders(inspection));
         }
     }
 
-    private InputStream open(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, boolean readOnly) {
+    private static Map<String, List<String>> responseHeaders(HeadersInspectionOption inspection) {
+        // lower-case names, as sent over HTTP/2, so that an expression reads them the same way whatever the protocol
+        var headers = new TreeMap<String, List<String>>();
+        inspection.getResponseHeaders().forEach((name, values) -> headers.put(name.toLowerCase(Locale.ROOT), List.copyOf(values)));
+        return headers;
+    }
+
+    private InputStream open(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, boolean readOnly,
+                             HeadersInspectionOption inspection) {
         var request = new RequestInformation();
         request.httpMethod = method;
         try {
@@ -167,6 +181,9 @@ final class GraphApiClient {
                 .formatted(url, e.getMessage()), e);
         }
         request.addRequestOptions(List.of(readOnly ? readOnlyRetryOption : retryOption));
+        if (inspection != null) {
+            request.addRequestOptions(List.of(inspection));
+        }
 
         var hasAccept = false;
         var hasContentType = false;

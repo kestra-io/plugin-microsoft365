@@ -11,6 +11,7 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -195,7 +196,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         description = "Stops the pagination once this number of collection items is collected. Must be at least `1`. No limit by default. When the limit falls in the middle of a page, the rest of that page is dropped and `nextLink` is not set, since resuming from it would skip those items."
     )
     @PluginProperty(group = "processing")
-    private Property<Integer> maxItems;
+    private Property<@Min(1) Integer> maxItems;
 
     @Schema(
         title = "How to output the response",
@@ -224,7 +225,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         var rHeaders = runContext.render(headers).asMap(String.class, String.class);
         var rBody = GraphApiClient.toJsonBytes(renderBody(runContext));
         var rFetchAll = runContext.render(fetchAllPages).as(Boolean.class).orElse(true);
-        // not a @Min: the Kestra validator rejects it on a Property field (HV000030)
+        // also checked at runtime: @Min/@Max on a Property are enforced from Kestra 2.x only, and never on a rendered expression
         var rMaxItems = runContext.render(maxItems).as(Integer.class).orElse(Integer.MAX_VALUE);
         if (rMaxItems < 1) {
             throw new IllegalArgumentException("`maxItems` must be greater than or equal to 1, got %d".formatted(rMaxItems));
@@ -239,7 +240,13 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
 
         // streamed to a file: the response can be a large binary content (e.g. a file download)
         var responseFile = runContext.workingDir().createTempFile().toFile();
-        var size = api.sendToFile(rMethod.toKiota(), url, rHeaders, rBody, action, responseFile);
+        var response = api.sendToFile(rMethod.toKiota(), url, rHeaders, rBody, action, responseFile);
+        var output = read(runContext, api, response.size(), responseFile, rHeaders, rFetchAll, rMaxItems, rFetchType, rPath, action);
+        return output.toBuilder().headers(response.headers()).build();
+    }
+
+    private Output read(RunContext runContext, GraphApiClient api, long size, File responseFile, Map<String, String> rHeaders, boolean rFetchAll,
+                        int rMaxItems, FetchType rFetchType, String rPath, String action) throws Exception {
         if (size == 0) {
             return Output.builder().count(0).build();
         }
@@ -413,7 +420,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         }
     }
 
-    @Builder
+    @Builder(toBuilder = true)
     @Getter
     public static class Output implements io.kestra.core.models.tasks.Output {
         @Schema(title = "Collection items, or the single object returned (FETCH)")
@@ -436,6 +443,12 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
 
         @Schema(title = "Link to the next page (`@odata.nextLink`)", description = "Set when the pagination stopped at the end of a page before the last one (`fetchAllPages: false` or `maxItems` reached exactly at the end of a page).")
         private final String nextLink;
+
+        @Schema(
+            title = "Headers of the response",
+            description = "Lower-case header names, each with the list of its values. Useful for the responses without body, e.g. `{{ outputs.create.headers.location[0] }}` to follow a long-running operation answered with HTTP 202 (team creation, file copy)."
+        )
+        private final Map<String, List<String>> headers;
 
         @Schema(title = "Delta link of a delta query (`@odata.deltaLink`)", description = "Set on the last page of a delta query (e.g. `/users/delta`): use it as `path` in the next run to get only the changes since this one.")
         private final String deltaLink;
