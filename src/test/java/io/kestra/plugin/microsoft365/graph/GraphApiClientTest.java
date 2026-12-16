@@ -26,7 +26,7 @@ class GraphApiClientTest {
     private static GraphApiClient client(String baseUrl) {
         var graph = new GraphServiceClient(new AnonymousAuthenticationProvider());
         graph.getRequestAdapter().setBaseUrl(baseUrl);
-        return new GraphApiClient(graph);
+        return new GraphApiClient(graph, RetryMode.THROTTLING_ONLY);
     }
 
     private static GraphApiClient client() {

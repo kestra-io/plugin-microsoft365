@@ -1,5 +1,6 @@
 package io.kestra.plugin.microsoft365.graph;
 
+import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Metric;
 import io.kestra.core.models.executions.metrics.Counter;
@@ -221,7 +222,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         runContext.render(queryParameters).asMap(String.class, Object.class)
             .forEach((k, v) -> rQuery.put(k, String.valueOf(v)));
         var rHeaders = runContext.render(headers).asMap(String.class, String.class);
-        var rBody = GraphApiClient.toJsonBytes(runContext.render(body).as(Object.class).orElse(null));
+        var rBody = GraphApiClient.toJsonBytes(renderBody(runContext));
         var rFetchAll = runContext.render(fetchAllPages).as(Boolean.class).orElse(true);
         // not a @Min: the Kestra validator rejects it on a Property field (HV000030)
         var rMaxItems = runContext.render(maxItems).as(Integer.class).orElse(Integer.MAX_VALUE);
@@ -262,25 +263,24 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         var pageHeaders = new LinkedHashMap<>(rHeaders);
         pageHeaders.keySet().removeIf("content-type"::equalsIgnoreCase);
 
-        var collector = new Collector(runContext, rFetchType, rMaxItems);
+        // FETCH_ONE only needs the first item: no need to read the next pages
+        var collector = new Collector(runContext, rFetchType, rFetchType == FetchType.FETCH_ONE ? 1 : rMaxItems);
         try {
             String nextLink = collector.add(page);
             var pages = 1;
             while (rFetchAll && nextLink != null && !collector.isFull()) {
-                // the token must only ever be sent to the Graph host
-                if (!api.targetsGraph(nextLink)) {
-                    throw new IllegalStateException("Next page link '%s' does not target %s".formatted(nextLink, api.root()));
-                }
-                runContext.logger().debug("Fetching page {} of {}", pages + 1, rPath);
-                var nextRaw = api.send(HttpMethodType.GET.toKiota(), nextLink, pageHeaders, null, action + " (page %d)".formatted(pages + 1));
-                @SuppressWarnings("unchecked")
-                var nextPage = (Map<String, Object>) GraphApiClient.parseJson(nextRaw).orElse(Map.of());
-                nextLink = collector.add(nextPage);
                 pages++;
+                var nextPage = GraphApiClient.nextPage(api, nextLink, pageHeaders, "%s (page %d)".formatted(action, pages));
+                runContext.logger().debug("Fetched page {} of {}", pages, rPath);
+                nextLink = collector.add(nextPage);
             }
-            if (collector.truncated && nextLink != null) {
-                runContext.logger().info("`maxItems` reached in the middle of page {}: `nextLink` is not set, since resuming from it would skip the rest of that page", pages);
+            if (collector.truncated) {
+                // resuming from these links would skip the rest of the truncated page
+                if (nextLink != null || collector.deltaLink != null) {
+                    runContext.logger().info("`maxItems` reached in the middle of page {}: `nextLink` and `deltaLink` are not set, since resuming from them would skip the rest of that page", pages);
+                }
                 nextLink = null;
+                collector.deltaLink = null;
             }
             var uri = collector.finish();
             runContext.logger().info("Retrieved {} items from {} ({} page(s))", collector.count, rPath, pages);
@@ -298,6 +298,19 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
                 .build();
         } finally {
             collector.close();
+        }
+    }
+
+    // An object body is rendered value by value, so that a quote in a rendered value cannot break the JSON or add fields
+    private Object renderBody(RunContext runContext) throws IllegalVariableEvaluationException {
+        if (body == null) {
+            return null;
+        }
+        try {
+            return runContext.render(body).asMap(String.class, Object.class);
+        } catch (IllegalVariableEvaluationException e) {
+            // not an object (a list, a scalar, or an expression rendering one): rendered as a whole
+            return runContext.render(body).as(Object.class).orElse(null);
         }
     }
 

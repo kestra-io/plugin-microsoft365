@@ -1,6 +1,8 @@
 package io.kestra.plugin.microsoft365.graph;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.microsoft.graph.models.odataerrors.ODataError;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.kiota.ApiException;
@@ -54,10 +56,6 @@ final class GraphApiClient {
     private final String root;
     private final RetryHandlerOption retryOption;
     private final RetryHandlerOption readOnlyRetryOption;
-
-    GraphApiClient(GraphServiceClient client) {
-        this(client, RetryMode.THROTTLING_ONLY);
-    }
 
     GraphApiClient(GraphServiceClient client, RetryMode retryMode) {
         this.adapter = client.getRequestAdapter();
@@ -183,7 +181,12 @@ final class GraphApiClient {
     private InputStream open(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, boolean readOnly) {
         var request = new RequestInformation();
         request.httpMethod = method;
-        request.setUri(URI.create(url));
+        try {
+            request.setUri(URI.create(url));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid url '%s' (%s). A literal `%%` must be encoded as `%%25`, e.g. `50%%25 off.txt`."
+                .formatted(url, e.getMessage()), e);
+        }
         request.addRequestOptions(List.of(readOnly ? readOnlyRetryOption : retryOption));
 
         var hasAccept = false;
@@ -209,7 +212,28 @@ final class GraphApiClient {
             return adapter.sendPrimitive(request, ERROR_MAPPING, InputStream.class);
         } catch (ApiException e) {
             throw GraphRequestException.of(e, action);
+        } catch (GraphRequestException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw GraphRequestException.unreachable(e, action);
         }
+    }
+
+    /**
+     * Reads the next page of a collection with GET. Fails when the link leaves the Graph host (the token must never be
+     * sent elsewhere) or when the page is not a collection, so that a broken page never ends the pagination silently.
+     */
+    static Map<String, Object> nextPage(GraphApiClient api, String nextLink, Map<String, String> headers, String action) throws IOException {
+        if (!api.targetsGraph(nextLink)) {
+            throw new IllegalStateException("Next page link '%s' does not target %s".formatted(nextLink, api.root()));
+        }
+        var raw = api.send(HttpMethod.GET, nextLink, headers, null, action);
+        if (!(parseJson(raw).orElse(null) instanceof Map<?, ?> page) || !(page.get("value") instanceof List<?>)) {
+            throw new IllegalStateException("Could not %s: the response is not a collection page (no `value` array)".formatted(action));
+        }
+        @SuppressWarnings("unchecked")
+        var typed = (Map<String, Object>) page;
+        return typed;
     }
 
     static byte[] toJsonBytes(Object body) throws IOException {
@@ -227,11 +251,15 @@ final class GraphApiClient {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(JacksonMapper.ofJson().readValue(body, Object.class));
+            return Optional.ofNullable(JSON_READER.readValue(body));
         } catch (IOException e) {
             return Optional.empty();
         }
     }
+
+    // fails on content after the first JSON value (e.g. a JSON-lines file), which is then kept as a file, not truncated
+    private static final ObjectReader JSON_READER = JacksonMapper.ofJson().readerFor(Object.class)
+        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     /**
      * Parses a file as JSON only when it starts like a JSON object or array, so that a large binary content is never
@@ -248,7 +276,7 @@ final class GraphApiClient {
             }
         }
         try {
-            return Optional.ofNullable(JacksonMapper.ofJson().readValue(file, Object.class));
+            return Optional.ofNullable(JSON_READER.readValue(file));
         } catch (IOException e) {
             return Optional.empty();
         }

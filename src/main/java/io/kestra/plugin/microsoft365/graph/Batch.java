@@ -56,7 +56,8 @@ import static io.kestra.core.utils.Rethrow.throwFunction;
 
         The task takes care of everything Graph batching requires:
         - requests are split automatically into batches of at most 20 (the Graph limit, see `batchSize`);
-        - requests linked by `dependsOn` are always kept in the same batch, so Graph runs them in order;
+        - requests linked by `dependsOn` are always kept in the same batch, so Graph runs them in order, and get a batch of
+          their own, since Graph does not support a batch mixing unrelated dependency chains;
         - throttled requests inside a batch (HTTP 429), and unavailable reads (HTTP 503 and 504 on a `GET`), are resent
           in a later batch after waiting for their `Retry-After` delay, up to `maxRetries` times; requests that failed
           only because a resent dependency failed (HTTP 424) are resent with it, provided their other dependencies
@@ -275,7 +276,7 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
 
     @Schema(
         title = "Fail the task when a request fails",
-        description = "When `true` (default), the task fails if at least one request ends with an HTTP status of 400 or more. When `false`, the task succeeds and the failures are reported in `errorCount` and in the responses: check the `status` of each response before using its `body`, since the body of a failed response holds an `error` and may hold partial data."
+        description = "When `true` (default), the task fails as soon as a request ends with an HTTP status of 400 or more, and the batches not sent yet are cancelled. When `false`, the task succeeds and the failures are reported in `errorCount` and in the responses: check the `status` of each response before using its `body`, since the body of a failed response holds an `error` and may hold partial data."
     )
     @NotNull
     @Builder.Default
@@ -323,15 +324,24 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
 
         var batchUrl = api.url(rVersion, "$batch", null);
         var stats = new Stats();
-        try (var executor = Executors.newFixedThreadPool(rConcurrency); var sink = new ResponseSink(runContext, rFetchType)) {
-            for (var window : windows) {
-                var results = sendWindow(runContext, api, batchUrl, window.groups(), executor, rBatchSize, rMaxRetries, rRetryMode, rFailOnError, stats);
-                if (rFetchAllPages) {
-                    stats.pages += followNextLinks(runContext, api, window.items(), results, rFailOnError, executor);
+        var executor = Executors.newFixedThreadPool(rConcurrency);
+        try (var sink = new ResponseSink(runContext, rFetchType)) {
+            try {
+                for (var window : windows) {
+                    var results = sendWindow(runContext, api, batchUrl, window.groups(), executor, rBatchSize, rMaxRetries, rRetryMode, rFailOnError, stats);
+                    if (rFetchAllPages) {
+                        stats.pages += followNextLinks(runContext, api, window.items(), results, rFailOnError, executor);
+                    }
+                    for (var item : window.items()) {
+                        sink.add(response(item, results.get(item.id())));
+                    }
                 }
-                for (var item : window.items()) {
-                    sink.add(response(item, results.get(item.id())));
-                }
+            } catch (Exception e) {
+                // a fatal error or a kill: the queued batches must not be sent
+                executor.shutdownNow();
+                throw e;
+            } finally {
+                executor.close();
             }
 
             runContext.metric(Counter.of("requests", sink.count));
@@ -366,7 +376,11 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
             var responses = new HashMap<String, Map<String, Object>>();
             for (var i = 0; i < futures.size(); i++) {
                 try {
-                    responses.putAll(futures.get(i).get());
+                    var chunkResponses = futures.get(i).get();
+                    responses.putAll(chunkResponses);
+                    if (failOnError) {
+                        failOnFinalError(chunks.get(i), chunkResponses, retryMode, attempt < maxRetries);
+                    }
                 } catch (ExecutionException e) {
                     var cause = e.getCause() instanceof Exception c ? c : e;
                     if (failOnError) {
@@ -409,6 +423,21 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
             }
         }
         return results;
+    }
+
+    /**
+     * With {@code failOnError}, stops at the first request that failed for good (not resent), so that the batches still
+     * queued are not sent: the caller cancels them.
+     */
+    private static void failOnFinalError(List<BatchItem> chunk, Map<String, Map<String, Object>> responses, RetryMode retryMode, boolean retryable) {
+        for (var item : chunk) {
+            var status = status(responses.get(item.id()));
+            var resent = retryable && (retryMode.retries(status, item.method()) || status == FAILED_DEPENDENCY);
+            if (responses.get(item.id()) != null && !isSuccess(status) && !resent) {
+                throw new IllegalStateException("Microsoft Graph batch request failed, the remaining requests were not sent: %s. Set `failOnError: false` to send every request and get the status of each one in the outputs instead."
+                    .formatted(describe(List.of(response(item, responses.get(item.id()))))));
+            }
+        }
     }
 
     private static Map<String, Object> response(BatchItem item, Map<String, Object> raw) {
@@ -476,28 +505,31 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
 
     /**
      * Ids of the requests of a dependency group to resend: the ones whose status is retried by the retry mode, and the
-     * ones that failed only because one of them failed (HTTP 424). A 424 is resent only when each of its dependencies
-     * is either resent or succeeded: if one of them failed for good, Graph must not run the request without it.
+     * ones that failed only because one of them failed (HTTP 424). A request is resent only when each of its
+     * dependencies is either resent or succeeded: if one of them failed for good, Graph must not run the request without it.
      */
     static Set<String> toResend(List<BatchItem> group, Map<String, Map<String, Object>> responses, RetryMode retryMode) {
         var resend = new HashSet<String>();
         for (var item : group) {
-            if (retryMode.retries(status(responses.get(item.id())), item.method())) {
+            var status = status(responses.get(item.id()));
+            if (retryMode.retries(status, item.method()) || status == FAILED_DEPENDENCY) {
                 resend.add(item.id());
             }
         }
         // a chain of dependents (a <- b <- c) is resolved one level per pass
-        var changed = !resend.isEmpty();
+        var changed = true;
         while (changed) {
             changed = false;
             for (var item : group) {
-                if (resend.contains(item.id()) || status(responses.get(item.id())) != FAILED_DEPENDENCY) {
+                if (!resend.contains(item.id())) {
                     continue;
                 }
                 var dependencies = item.dependsOn();
-                if (dependencies.stream().anyMatch(resend::contains)
-                    && dependencies.stream().allMatch(d -> resend.contains(d) || isSuccess(status(responses.get(d))))) {
-                    resend.add(item.id());
+                var dependencyFailed = dependencies.stream().anyMatch(d -> !resend.contains(d) && !isSuccess(status(responses.get(d))));
+                // a 424 is only worth resending along with the request it depends on
+                var orphan424 = status(responses.get(item.id())) == FAILED_DEPENDENCY && dependencies.stream().noneMatch(resend::contains);
+                if (dependencyFailed || orphan424) {
+                    resend.remove(item.id());
                     changed = true;
                 }
             }
@@ -529,25 +561,16 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         // runContext.render(...), which would validate the whole task again for each item.
         var template = requestTemplate != null ? requestTemplate.skipCache() : null;
         var index = new AtomicInteger();
-        var ids = new HashSet<String>();
-        var items = Data.from(from).read(runContext)
-            .map(throwFunction(row -> {
-                var position = index.getAndIncrement();
-                Map<String, Object> request = template == null
-                    ? row
-                    : Property.asMap(template, runContext, String.class, Object.class, Map.of("row", row, "index", position));
-                return toItem(api, version, request, position + 1, ids);
-            }))
+        var requests = Data.from(from).read(runContext)
+            .map(throwFunction(row -> template == null
+                ? row
+                : Property.<Map<String, Object>, String, Object>asMap(template, runContext, String.class, Object.class, Map.of("row", row, "index", index.getAndIncrement()))))
             .collectList()
             .block();
-        if (items == null) {
-            return List.of();
-        }
-        checkDependencies(items, ids);
-        return items;
+        return requests == null ? List.of() : toItems(api, version, requests);
     }
 
-    static List<BatchItem> normalize(GraphApiClient api, ApiVersion version, List<Map<String, Object>> requests) {
+    static List<BatchItem> toItems(GraphApiClient api, ApiVersion version, List<Map<String, Object>> requests) {
         var items = new ArrayList<BatchItem>(requests.size());
         var ids = new HashSet<String>();
         for (var i = 0; i < requests.size(); i++) {
@@ -635,11 +658,19 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         return new ArrayList<>(groups.values());
     }
 
-    /** Packs dependency groups into batches of at most batchSize requests, never splitting a group. */
+    /**
+     * Packs dependency groups into batches of at most batchSize requests, never splitting a group. Graph does not
+     * support a batch mixing unrelated dependency chains, so a group linked by {@code dependsOn} gets its own batch and
+     * only independent requests share one.
+     */
     static List<List<BatchItem>> pack(List<List<BatchItem>> groups, int batchSize) {
         var chunks = new ArrayList<List<BatchItem>>();
         var current = new ArrayList<BatchItem>();
         for (var group : groups) {
+            if (group.size() > 1) {
+                chunks.add(List.copyOf(group));
+                continue;
+            }
             if (current.size() + group.size() > batchSize) {
                 chunks.add(current);
                 current = new ArrayList<>();
@@ -766,16 +797,9 @@ public class Batch extends AbstractGraphApiTask implements RunnableTask<Batch.Ou
         while (nextLink != null) {
             page++;
             try {
-                // the token must only ever be sent to the Graph host
-                if (!api.targetsGraph(nextLink)) {
-                    throw new IllegalStateException("Request '%s': next page link '%s' does not target %s".formatted(item.id(), nextLink, api.root()));
-                }
-                var raw = api.send(HttpMethodType.GET.toKiota(), nextLink, headers, null,
+                var next = GraphApiClient.nextPage(api, nextLink, headers,
                     "fetch page %d of the batch request '%s' (%s)".formatted(page, item.id(), item.url()));
-                if (!(GraphApiClient.parseJson(raw).orElse(null) instanceof Map<?, ?> next) || !(next.get("value") instanceof List<?> nextValues)) {
-                    throw new IllegalStateException("Request '%s': page %d is not a collection (no `value` array)".formatted(item.id(), page));
-                }
-                values.addAll(nextValues);
+                values.addAll((List<?>) next.get("value"));
                 pages.incrementAndGet();
                 nextLink = next.get("@odata.nextLink") != null ? String.valueOf(next.get("@odata.nextLink")) : null;
                 if (nextLink == null) {

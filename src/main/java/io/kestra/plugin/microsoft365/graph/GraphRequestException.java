@@ -25,9 +25,10 @@ public class GraphRequestException extends RuntimeException {
             case 404 -> "Not found while trying to %s (HTTP 404).".formatted(action);
             case 429 -> "Microsoft Graph kept throttling the request while trying to %s (HTTP 429), even after the automatic retries. Reduce the request rate or add a `retry` policy to the task."
                 .formatted(action);
-            case 503, 504 -> ("Microsoft Graph was temporarily unavailable while trying to %s (HTTP %d). With the default `retryMode: THROTTLING_ONLY`, HTTP 503 and 504 are only retried for GET requests: "
-                + "set `retryMode: TRANSIENT_ERRORS` to retry writes too, if the request can safely run twice.")
-                .formatted(action, status);
+            case 503, 504 -> """
+                Microsoft Graph was temporarily unavailable while trying to %s (HTTP %d). With the default `retryMode: THROTTLING_ONLY`, \
+                HTTP 503 and 504 are only retried for GET requests: set `retryMode: TRANSIENT_ERRORS` to retry writes too, if the request \
+                can safely run twice.""".formatted(action, status);
             default -> "Microsoft Graph error while trying to %s (HTTP %d).".formatted(action, status);
         };
         var detail = detail(e);
@@ -35,6 +36,12 @@ public class GraphRequestException extends RuntimeException {
             message = "%s %s".formatted(message, detail);
         }
         return new GraphRequestException(message, status, e);
+    }
+
+    // Connection reset, timeout or unreadable error page (e.g. an HTML 502 from a proxy): Kiota throws a plain RuntimeException
+    static GraphRequestException unreachable(RuntimeException e, String action) {
+        return new GraphRequestException("Microsoft Graph could not be reached, or sent an unreadable response, while trying to %s: %s"
+            .formatted(action, e.getMessage()), 0, e);
     }
 
     private static String detail(ApiException e) {

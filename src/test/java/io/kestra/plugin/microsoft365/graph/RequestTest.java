@@ -8,7 +8,10 @@ import jakarta.inject.Inject;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.utils.IdUtils;
+import com.github.tomakehurst.wiremock.http.Fault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Map;
@@ -425,6 +428,116 @@ class RequestTest extends AbstractGraphApiTest {
         try (var in = runContext.storage().getFile(output.getUri())) {
             assertThat(new String(in.readAllBytes()), is("{not json"));
         }
+    }
+
+    @Test
+    void quotesInRenderedBodyValuesAreEscaped() throws Exception {
+        wm.stubFor(patch(urlPathEqualTo(GRAPH + "/users/u1")).willReturn(aResponse().withStatus(204)));
+        var runContext = runContextFactory.of(Map.of("inputs", Map.of("title", "Head of \"Ops\"\",\"accountEnabled\":\"false")));
+
+        var task = io.kestra.core.serializers.JacksonMapper.ofYaml().readValue("""
+            id: update
+            type: io.kestra.plugin.microsoft365.graph.Request
+            method: PATCH
+            path: /users/u1
+            body:
+              jobTitle: "{{ inputs.title }}"
+            """, Request.class);
+        withWireMock(task).run(runContext);
+
+        // the value stays one string: it can neither break the JSON nor add a field
+        wm.verify(patchRequestedFor(urlPathEqualTo(GRAPH + "/users/u1"))
+            .withRequestBody(equalToJson("{\"jobTitle\":\"Head of \\\"Ops\\\"\\\",\\\"accountEnabled\\\":\\\"false\"}")));
+    }
+
+    @Test
+    void dropsTheDeltaLinkWhenMaxItemsCutsTheLastPage() throws Exception {
+        var deltaLink = "%s%s/users/delta?$deltatoken=d1".formatted(wm.baseUrl(), GRAPH);
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users/delta"))
+            .willReturn(okJson("{\"value\":[{\"id\":\"1\"},{\"id\":\"2\"},{\"id\":\"3\"},{\"id\":\"4\"},{\"id\":\"5\"}],\"@odata.deltaLink\":\"%s\"}".formatted(deltaLink))));
+
+        var output = withWireMock(request("/users/delta").maxItems(Property.ofValue(3)).build()).run(runContext());
+
+        assertThat(output.getCount(), is(3));
+        // the next run would never see items 4 and 5
+        assertThat(output.getDeltaLink(), nullValue());
+    }
+
+    @Test
+    void keepsTheDeltaLinkWhenMaxItemsIsReachedExactly() throws Exception {
+        var deltaLink = "%s%s/users/delta?$deltatoken=d1".formatted(wm.baseUrl(), GRAPH);
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users/delta"))
+            .willReturn(okJson("{\"value\":[{\"id\":\"1\"},{\"id\":\"2\"}],\"@odata.deltaLink\":\"%s\"}".formatted(deltaLink))));
+
+        var output = withWireMock(request("/users/delta").maxItems(Property.ofValue(2)).build()).run(runContext());
+
+        assertThat(output.getDeltaLink(), is(deltaLink));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "application/json | ''",
+        "text/html        | <html>Bad gateway</html>",
+        "application/json | {\"id\":\"x\"}",
+    })
+    void failsOnANextPageThatIsNotACollection(String contentType, String body) throws Exception {
+        var nextLink = "%s%s/users?$skiptoken=p2".formatted(wm.baseUrl(), GRAPH);
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users")).withQueryParam("$skiptoken", equalTo("p2")).atPriority(1)
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", contentType).withBody(body)));
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users")).atPriority(2)
+            .willReturn(okJson("{\"value\":[{\"id\":\"1\"}],\"@odata.nextLink\":\"%s\"}".formatted(nextLink))));
+
+        var task = withWireMock(request("/users").build());
+        var e = assertThrows(IllegalStateException.class, () -> task.run(runContext()));
+
+        assertThat(e.getMessage(), containsString("not a collection page"));
+    }
+
+    @Test
+    void fetchOneReadsOnlyTheFirstPage() throws Exception {
+        var nextLink = "%s%s/users?$skiptoken=p2".formatted(wm.baseUrl(), GRAPH);
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users"))
+            .willReturn(okJson("{\"value\":[{\"id\":\"1\"}],\"@odata.nextLink\":\"%s\"}".formatted(nextLink))));
+
+        var output = withWireMock(request("/users").fetchType(Property.ofValue(FetchType.FETCH_ONE)).build()).run(runContext());
+
+        assertThat(((Map<?, ?>) output.getRow()).get("id"), is("1"));
+        wm.verify(1, getRequestedFor(urlPathEqualTo(GRAPH + "/users")));
+    }
+
+    @Test
+    void storesAJsonLinesResponseAsAFile() throws Exception {
+        var lines = "{\"id\":\"1\"}\n{\"id\":\"2\"}\n{\"id\":\"3\"}\n";
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/reports/export"))
+            .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/x-ndjson").withBody(lines)));
+        var runContext = runContext();
+
+        var output = withWireMock(request("/reports/export").build()).run(runContext);
+
+        // not truncated to its first line
+        assertThat(output.getRows(), nullValue());
+        try (var in = runContext.storage().getFile(output.getUri())) {
+            assertThat(new String(in.readAllBytes()), is(lines));
+        }
+    }
+
+    @Test
+    void connectionResetIsAGraphRequestException() throws Exception {
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/users")).willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        var task = withWireMock(request("/users").build());
+        var e = assertThrows(GraphRequestException.class, () -> task.run(runContext()));
+
+        assertThat(e.getMessage(), containsString("could not be reached"));
+    }
+
+    @Test
+    void aLiteralPercentSignPointsToItsEncoding() throws Exception {
+        var task = withWireMock(request("/me/drive/root:/50% off.txt").build());
+
+        var e = assertThrows(IllegalArgumentException.class, () -> task.run(runContext()));
+
+        assertThat(e.getMessage(), containsString("%25"));
     }
 
     @Test

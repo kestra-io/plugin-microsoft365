@@ -1,5 +1,6 @@
 package io.kestra.plugin.microsoft365.graph;
 
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.flows.Flow;
@@ -159,19 +160,17 @@ class BatchTest extends AbstractGraphApiTest {
     @Test
     void retriesThrottledRequestsWithTheirFailedDependents() throws Exception {
         wm.stubFor(post(urlPathEqualTo(BATCH)).inScenario("throttle").whenScenarioStateIs(Scenario.STARTED)
-            .willReturn(okJson("{\"responses\":[%s,{\"id\":\"create\",\"status\":429,\"headers\":{\"Retry-After\":\"1\"},\"body\":{\"error\":{\"code\":\"TooManyRequests\"}}},{\"id\":\"add\",\"status\":424}]}".formatted(
-                ok("other", "{}"))))
+            .willReturn(okJson("{\"responses\":[{\"id\":\"create\",\"status\":429,\"headers\":{\"Retry-After\":\"1\"},\"body\":{\"error\":{\"code\":\"TooManyRequests\"}}},{\"id\":\"add\",\"status\":424}]}"))
             .willSetStateTo("retried"));
         wm.stubFor(post(urlPathEqualTo(BATCH)).inScenario("throttle").whenScenarioStateIs("retried")
             .willReturn(okJson("{\"responses\":[%s,%s]}".formatted(ok("create", "{\"id\":\"g1\"}"), ok("add", "{}")))));
 
         var output = withWireMock(batch(List.of(
-            Map.of("id", "other", "url", "/me"),
             Map.of("id", "create", "method", "POST", "url", "/groups", "body", Map.of("displayName", "G")),
             Map.of("id", "add", "method", "POST", "url", "/groups/g1/members/$ref", "dependsOn", List.of("create"))
         )).build()).run(runContext());
 
-        assertThat(output.getSuccessCount(), is(3));
+        assertThat(output.getSuccessCount(), is(2));
         assertThat(output.getErrorCount(), is(0));
         wm.verify(2, postRequestedFor(urlPathEqualTo(BATCH)));
         // only the throttled request and its dependent are resent, with their dependency kept
@@ -436,8 +435,8 @@ class BatchTest extends AbstractGraphApiTest {
 
     @Test
     void keepsDependencyGroupsTogether() {
-        var api = new GraphApiClient(wireMockClient());
-        var items = Batch.normalize(api, ApiVersion.V1_0, List.of(
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b"),
             Map.of("id", "c", "url", "/c", "dependsOn", List.of("a")),
@@ -455,12 +454,31 @@ class BatchTest extends AbstractGraphApiTest {
     }
 
     @Test
+    void neverMixesUnrelatedDependencyGroupsInOneBatch() {
+        // Graph does not support a batch mixing unrelated dependency chains
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
+            Map.of("id", "a", "url", "/a"),
+            Map.of("id", "b", "url", "/b"),
+            Map.of("id", "c", "url", "/c", "dependsOn", "a"),
+            Map.of("id", "d", "url", "/d", "dependsOn", "b"),
+            Map.of("id", "e", "url", "/e"),
+            Map.of("id", "f", "url", "/f")
+        ));
+
+        var chunks = Batch.pack(Batch.dependencyGroups(items, 20), 20);
+
+        assertThat(chunks.stream().map(c -> c.stream().map(Batch.BatchItem::id).toList()).toList(),
+            containsInAnyOrder(List.of("a", "c"), List.of("b", "d"), List.of("e", "f")));
+    }
+
+    @Test
     void rejectsInvalidRequests() {
-        var api = new GraphApiClient(wireMockClient());
-        assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("method", "GET"))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("id", "1", "url", "/a"), Map.of("id", "1", "url", "/b"))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("url", "/a", "dependsOn", List.of("missing")))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("url", "https://evil.example.com/users"))));
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "GET"))));
+        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "1", "url", "/a"), Map.of("id", "1", "url", "/b"))));
+        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/a", "dependsOn", List.of("missing")))));
+        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "https://evil.example.com/users"))));
     }
 
     /** A $batch answer where request `id` returns the first page of a collection, with the given next link. */
@@ -625,8 +643,8 @@ class BatchTest extends AbstractGraphApiTest {
 
     @Test
     void resendsAChainOfFailedDependents() {
-        var api = new GraphApiClient(wireMockClient());
-        var items = Batch.normalize(api, ApiVersion.V1_0, List.of(
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b", "dependsOn", "a"),
             Map.of("id", "c", "url", "/c", "dependsOn", "b"),
@@ -696,9 +714,65 @@ class BatchTest extends AbstractGraphApiTest {
     }
 
     @Test
+    void neverResendsADependentAloneWhenTheWholeBatchFailed() throws Exception {
+        // the POST is not resent on a 503 by default: the GET depending on it must not be resent alone either
+        wm.stubFor(post(urlPathEqualTo(BATCH)).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "1")));
+
+        var output = withWireMock(batch(List.of(
+            Map.of("id", "a", "method", "POST", "url", "/groups", "body", Map.of("displayName", "G")),
+            Map.of("id", "b", "url", "/groups/g1", "dependsOn", List.of("a"))
+        )).failOnError(Property.ofValue(false)).build()).run(runContext());
+
+        assertThat(output.getResponses().stream().map(r -> r.get("status")).toList(), contains(503, 503));
+        wm.verify(1, postRequestedFor(urlPathEqualTo(BATCH)));
+    }
+
+    @Test
+    void stopsSendingAfterAFatalBatchError() throws Exception {
+        wm.stubFor(post(urlPathEqualTo(BATCH)).willReturn(aResponse().withStatus(403).withHeader("Content-Type", "application/json")
+            .withBody("{\"error\":{\"code\":\"Authorization_RequestDenied\"}}")));
+        var requests = new ArrayList<Map<String, Object>>();
+        IntStream.rangeClosed(1, 30).forEach(i -> requests.add(Map.of("method", "DELETE", "url", "/groups/g%d".formatted(i))));
+
+        var task = withWireMock(batch(requests).batchSize(Property.ofValue(1)).build());
+        assertThrows(GraphRequestException.class, () -> task.run(runContext()));
+
+        // the queued batches are cancelled: at most the one already started by the worker is sent
+        assertThat(wm.findAll(postRequestedFor(urlPathEqualTo(BATCH))).size(), lessThanOrEqualTo(2));
+    }
+
+    @Test
+    void stopsSendingAfterAFailedRequest() throws Exception {
+        echoBatch(403);
+        var requests = new ArrayList<Map<String, Object>>();
+        IntStream.rangeClosed(1, 30).forEach(i -> requests.add(Map.of("method", "DELETE", "url", "/groups/g%d".formatted(i))));
+
+        var task = withWireMock(batch(requests).batchSize(Property.ofValue(1)).build());
+        var e = assertThrows(IllegalStateException.class, () -> task.run(runContext()));
+
+        assertThat(e.getMessage(), containsString("remaining requests were not sent"));
+        assertThat(wm.findAll(postRequestedFor(urlPathEqualTo(BATCH))).size(), lessThanOrEqualTo(2));
+    }
+
+    @Test
+    void nextPageConnectionResetIsReportedWhenFailOnErrorIsFalse() throws Exception {
+        stubFirstPage("t1", "[{\"userId\":\"u1\"}]", membersPage("p2"));
+        wm.stubFor(get(urlPathEqualTo(GRAPH + "/teams/t1/members")).withQueryParam("$skiptoken", equalTo("p2"))
+            .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        var output = withWireMock(batch(List.of(Map.of("id", "t1", "url", "/teams/t1/members")))
+            .failOnError(Property.ofValue(false))
+            .build()).run(runContext());
+
+        var response = output.getResponses().getFirst();
+        assertThat(response.get("status"), is(502));
+        assertThat(((Map<?, ?>) ((Map<?, ?>) response.get("body")).get("error")).get("code"), is("nextPageFailed"));
+    }
+
+    @Test
     void windowsNeverSplitADependencyGroup() {
-        var api = new GraphApiClient(wireMockClient());
-        var items = Batch.normalize(api, ApiVersion.V1_0, List.of(
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b"),
             Map.of("id", "c", "url", "/c", "dependsOn", "a"),
@@ -788,26 +862,26 @@ class BatchTest extends AbstractGraphApiTest {
 
     @Test
     void stripsTheVersionMatchingTheBatchAndRejectsTheOther() {
-        var api = new GraphApiClient(wireMockClient());
-        assertThat(Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("url", "/v1.0/me"))).getFirst().url(), is("/me"));
-        assertThat(Batch.normalize(api, ApiVersion.BETA, List.of(Map.of("url", "%s/beta/me".formatted(wm.baseUrl())))).getFirst().url(), is("/me"));
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
+        assertThat(Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/v1.0/me"))).getFirst().url(), is("/me"));
+        assertThat(Batch.toItems(api, ApiVersion.BETA, List.of(Map.of("url", "%s/beta/me".formatted(wm.baseUrl())))).getFirst().url(), is("/me"));
 
-        var e = assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("url", "/beta/me"))));
+        var e = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/beta/me"))));
         assertThat(e.getMessage(), containsString("apiVersion: BETA"));
     }
 
     @Test
     void rejectsUnsupportedMethodsAndNonJsonBodies() {
-        var api = new GraphApiClient(wireMockClient());
+        var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
 
-        var method = assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("id", "x", "method", "HEAD", "url", "/me"))));
+        var method = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "x", "method", "HEAD", "url", "/me"))));
         assertThat(method.getMessage(), allOf(containsString("'x'"), containsString("HEAD")));
 
-        var body = assertThrows(IllegalArgumentException.class, () -> Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("method", "POST", "url", "/a", "body", "not json"))));
+        var body = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "POST", "url", "/a", "body", "not json"))));
         assertThat(body.getMessage(), containsString("not valid JSON"));
 
         // with an explicit content type, the body is sent as given (e.g. base64)
-        var item = Batch.normalize(api, ApiVersion.V1_0, List.of(Map.of("method", "PUT", "url", "/a", "body", "aGVsbG8=", "headers", Map.of("Content-Type", "text/plain")))).getFirst();
+        var item = Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "PUT", "url", "/a", "body", "aGVsbG8=", "headers", Map.of("Content-Type", "text/plain")))).getFirst();
         assertThat(item.body(), is("aGVsbG8="));
     }
 
