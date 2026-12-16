@@ -40,7 +40,7 @@ import java.util.Map;
         Authentication is handled by the task: the access token is acquired from the app registration credentials,
         cached and renewed automatically, so a long pagination never fails on an expired token. Throttled requests
         (HTTP 429), and unavailable reads (HTTP 503 and 504 on a `GET`), are retried automatically, honouring the
-        `Retry-After` header; see `retryMode` to also retry writes on HTTP 503 and 504.
+        `Retry-After` header. See `retryMode` to also retry writes on HTTP 503 and 504.
 
         Collection responses (a `value` array) are paginated automatically by following `@odata.nextLink` (always
         with `GET`) until `maxItems` items are collected. With `fetchType: STORE`, the items are streamed to an ION
@@ -51,7 +51,7 @@ import java.util.Map;
         to internal storage and exposed as `uri`. A response is read as JSON when its content starts with `{` or `[`
         and parses as JSON, so a JSON file downloaded this way is returned as an object, not as a file.
 
-        The Microsoft Graph permissions required depend on the endpoint called; see the endpoint documentation.
+        The Microsoft Graph permissions required depend on the endpoint called, see the endpoint documentation.
         """
 )
 @Plugin(
@@ -153,7 +153,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
             Relative to the API version, e.g. `/users`, `users/{id}/memberOf` or `/sites/root/lists`. Characters that
             are not valid in a URL, such as the `#` of guest user principal names (`#EXT#`) or spaces, are encoded.
             An absolute URL on the Graph host (e.g. an `@odata.nextLink` or `@odata.deltaLink` kept from a previous
-            run) is used as is; any other host is rejected, so that the access token is never sent outside of Graph.
+            run) is used as is. Any other host is rejected, so that the access token is never sent outside of Graph.
             """
     )
     @NotNull
@@ -202,7 +202,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         description = """
             FETCH - outputs the collection items (or the single object) as `rows`
             FETCH_ONE - outputs the first item (or the single object) as `row`
-            STORE - stores the items in an ION file and outputs its `uri`; recommended for large collections
+            STORE - stores the items in an ION file and outputs its `uri`, recommended for large collections
             NONE - only outputs `count`
 
             Default `FETCH`. Non-JSON responses are always stored and exposed as `uri`.
@@ -227,7 +227,7 @@ public class Request extends AbstractGraphApiTask implements RunnableTask<Reques
         // not a @Min: the Kestra validator rejects it on a Property field (HV000030)
         var rMaxItems = runContext.render(maxItems).as(Integer.class).orElse(Integer.MAX_VALUE);
         if (rMaxItems < 1) {
-            throw new IllegalArgumentException("`maxItems` must be greater than or equal to 1, got " + rMaxItems);
+            throw new IllegalArgumentException("`maxItems` must be greater than or equal to 1, got %d".formatted(rMaxItems));
         }
         var rFetchType = runContext.render(fetchType).as(FetchType.class).orElse(FetchType.FETCH);
         var rVersion = renderApiVersion(runContext);

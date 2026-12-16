@@ -436,28 +436,28 @@ class BatchTest extends AbstractGraphApiTest {
     @Test
     void keepsDependencyGroupsTogether() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
+        var items = BatchPlan.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b"),
             Map.of("id", "c", "url", "/c", "dependsOn", List.of("a")),
             Map.of("id", "d", "url", "/d", "dependsOn", "c")
         ));
 
-        var groups = Batch.dependencyGroups(items, 3);
-        assertThat(groups.stream().map(g -> g.stream().map(Batch.BatchItem::id).toList()).toList(),
+        var groups = BatchPlan.dependencyGroups(items, 3);
+        assertThat(groups.stream().map(g -> g.stream().map(BatchItem::id).toList()).toList(),
             contains(List.of("a", "c", "d"), List.of("b")));
 
-        var chunks = Batch.pack(groups, 3);
+        var chunks = BatchPlan.pack(groups, 3);
         assertThat(chunks, hasSize(2));
 
-        assertThrows(IllegalArgumentException.class, () -> Batch.dependencyGroups(items, 2));
+        assertThrows(IllegalArgumentException.class, () -> BatchPlan.dependencyGroups(items, 2));
     }
 
     @Test
     void neverMixesUnrelatedDependencyGroupsInOneBatch() {
         // Graph does not support a batch mixing unrelated dependency chains
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
+        var items = BatchPlan.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b"),
             Map.of("id", "c", "url", "/c", "dependsOn", "a"),
@@ -466,19 +466,19 @@ class BatchTest extends AbstractGraphApiTest {
             Map.of("id", "f", "url", "/f")
         ));
 
-        var chunks = Batch.pack(Batch.dependencyGroups(items, 20), 20);
+        var chunks = BatchPlan.pack(BatchPlan.dependencyGroups(items, 20), 20);
 
-        assertThat(chunks.stream().map(c -> c.stream().map(Batch.BatchItem::id).toList()).toList(),
+        assertThat(chunks.stream().map(c -> c.stream().map(BatchItem::id).toList()).toList(),
             containsInAnyOrder(List.of("a", "c"), List.of("b", "d"), List.of("e", "f")));
     }
 
     @Test
     void rejectsInvalidRequests() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "GET"))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "1", "url", "/a"), Map.of("id", "1", "url", "/b"))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/a", "dependsOn", List.of("missing")))));
-        assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "https://evil.example.com/users"))));
+        assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "GET"))));
+        assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "1", "url", "/a"), Map.of("id", "1", "url", "/b"))));
+        assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/a", "dependsOn", List.of("missing")))));
+        assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "https://evil.example.com/users"))));
     }
 
     /** A $batch answer where request `id` returns the first page of a collection, with the given next link. */
@@ -644,7 +644,7 @@ class BatchTest extends AbstractGraphApiTest {
     @Test
     void resendsAChainOfFailedDependents() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
+        var items = BatchPlan.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b", "dependsOn", "a"),
             Map.of("id", "c", "url", "/c", "dependsOn", "b"),
@@ -653,7 +653,7 @@ class BatchTest extends AbstractGraphApiTest {
         Map<String, Map<String, Object>> responses = Map.of(
             "a", Map.of("status", 429), "b", Map.of("status", 424), "c", Map.of("status", 424), "d", Map.of("status", 200));
 
-        assertThat(Batch.toResend(items, responses, RetryMode.THROTTLING_ONLY), containsInAnyOrder("a", "b", "c"));
+        assertThat(BatchPlan.toResend(items, responses, RetryMode.THROTTLING_ONLY), containsInAnyOrder("a", "b", "c"));
     }
 
     @Test
@@ -772,7 +772,7 @@ class BatchTest extends AbstractGraphApiTest {
     @Test
     void windowsNeverSplitADependencyGroup() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        var items = Batch.toItems(api, ApiVersion.V1_0, List.of(
+        var items = BatchPlan.toItems(api, ApiVersion.V1_0, List.of(
             Map.of("id", "a", "url", "/a"),
             Map.of("id", "b", "url", "/b"),
             Map.of("id", "c", "url", "/c", "dependsOn", "a"),
@@ -780,12 +780,12 @@ class BatchTest extends AbstractGraphApiTest {
             Map.of("id", "e", "url", "/e")
         ));
 
-        var windows = Batch.windows(items, Batch.dependencyGroups(items, 20), 2);
+        var windows = BatchPlan.windows(items, BatchPlan.dependencyGroups(items, 20), 2);
 
         // 'a' and 'c' are linked: the first window cannot end before 'c'
-        assertThat(windows.stream().map(w -> w.items().stream().map(Batch.BatchItem::id).toList()).toList(),
+        assertThat(windows.stream().map(w -> w.items().stream().map(BatchItem::id).toList()).toList(),
             contains(List.of("a", "b", "c"), List.of("d", "e")));
-        assertThat(windows.getFirst().groups().stream().map(g -> g.stream().map(Batch.BatchItem::id).toList()).toList(),
+        assertThat(windows.getFirst().groups().stream().map(g -> g.stream().map(BatchItem::id).toList()).toList(),
             contains(List.of("a", "c"), List.of("b")));
     }
 
@@ -863,10 +863,10 @@ class BatchTest extends AbstractGraphApiTest {
     @Test
     void stripsTheVersionMatchingTheBatchAndRejectsTheOther() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
-        assertThat(Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/v1.0/me"))).getFirst().url(), is("/me"));
-        assertThat(Batch.toItems(api, ApiVersion.BETA, List.of(Map.of("url", "%s/beta/me".formatted(wm.baseUrl())))).getFirst().url(), is("/me"));
+        assertThat(BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/v1.0/me"))).getFirst().url(), is("/me"));
+        assertThat(BatchPlan.toItems(api, ApiVersion.BETA, List.of(Map.of("url", "%s/beta/me".formatted(wm.baseUrl())))).getFirst().url(), is("/me"));
 
-        var e = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/beta/me"))));
+        var e = assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("url", "/beta/me"))));
         assertThat(e.getMessage(), containsString("apiVersion: BETA"));
     }
 
@@ -874,14 +874,14 @@ class BatchTest extends AbstractGraphApiTest {
     void rejectsUnsupportedMethodsAndNonJsonBodies() {
         var api = new GraphApiClient(wireMockClient(), RetryMode.THROTTLING_ONLY);
 
-        var method = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "x", "method", "HEAD", "url", "/me"))));
+        var method = assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("id", "x", "method", "HEAD", "url", "/me"))));
         assertThat(method.getMessage(), allOf(containsString("'x'"), containsString("HEAD")));
 
-        var body = assertThrows(IllegalArgumentException.class, () -> Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "POST", "url", "/a", "body", "not json"))));
+        var body = assertThrows(IllegalArgumentException.class, () -> BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "POST", "url", "/a", "body", "not json"))));
         assertThat(body.getMessage(), containsString("not valid JSON"));
 
         // with an explicit content type, the body is sent as given (e.g. base64)
-        var item = Batch.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "PUT", "url", "/a", "body", "aGVsbG8=", "headers", Map.of("Content-Type", "text/plain")))).getFirst();
+        var item = BatchPlan.toItems(api, ApiVersion.V1_0, List.of(Map.of("method", "PUT", "url", "/a", "body", "aGVsbG8=", "headers", Map.of("Content-Type", "text/plain")))).getFirst();
         assertThat(item.body(), is("aGVsbG8="));
     }
 

@@ -48,7 +48,7 @@
 - Provides generic Microsoft Graph tasks for any endpoint not covered by a dedicated task:
   - `graph.Request` calls one endpoint (`v1.0` or `beta`) and follows its pagination.
   - `graph.Batch` sends any number of requests through JSON batching (`$batch`), optionally one request per row of a file.
-  - By default only throttled requests (HTTP 429) are retried, so a request never runs twice; `retryMode: TRANSIENT_ERRORS` also retries HTTP 503 and 504.
+  - By default, throttled requests (HTTP 429) are retried for every method and unavailable ones (HTTP 503 and 504) only for `GET`, so a write never runs twice. `retryMode: TRANSIENT_ERRORS` also retries writes on HTTP 503 and 504.
 
 ## Documentation
 * Full documentation can be found under: [kestra.io/docs](https://kestra.io/docs)

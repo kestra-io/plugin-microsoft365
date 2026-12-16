@@ -41,7 +41,7 @@ public abstract class AbstractGraphApiTask extends AbstractGraphConnection {
     @Schema(
         title = "Which failed requests are retried automatically",
         description = """
-            THROTTLING_ONLY (default) - HTTP 429 is retried, after the `Retry-After` delay, for every method; HTTP 503 and 504 are retried only for `GET`. Graph rejects a throttled request before running it and reading twice is harmless, so a write never runs twice.
+            THROTTLING_ONLY (default) - HTTP 429 is retried, after the `Retry-After` delay, for every method, and HTTP 503 and 504 only for `GET`. Graph rejects a throttled request before running it and reading twice is harmless, so a write never runs twice.
             TRANSIENT_ERRORS - HTTP 429, 503 and 504 are retried for every method. More resilient to Graph outages, but Graph can answer 503 or 504 after running the request: a non-idempotent write (e.g. a `POST` that creates a group, sends a message or adds a member) may then run twice. Use it for idempotent writes (`PUT`, most `PATCH` and `DELETE`).
 
             Applies to every HTTP call of the task, including the next pages of a collection, and, for `Batch`, to the `$batch` calls and to each request inside a batch.
@@ -49,7 +49,7 @@ public abstract class AbstractGraphApiTask extends AbstractGraphConnection {
     )
     @NotNull
     @Builder.Default
-    @PluginProperty(group = "advanced")
+    @PluginProperty(group = "reliability")
     protected Property<RetryMode> retryMode = Property.ofValue(RetryMode.THROTTLING_ONLY);
 
     protected GraphApiClient graphApi(RunContext runContext) throws IllegalVariableEvaluationException {
@@ -64,12 +64,7 @@ public abstract class AbstractGraphApiTask extends AbstractGraphConnection {
         return runContext.render(apiVersion).as(ApiVersion.class).orElse(ApiVersion.V1_0);
     }
 
-    /**
-     * Appends rows to an ION file, one row per line.
-     * <p>
-     * Rows are written one by one: {@code FileSerde.writeAll} closes its output once done, which would prevent
-     * appending the following pages of a paginated collection.
-     */
+    // Rows are written one by one since FileSerde.writeAll closes its output, which would prevent appending the next pages
     static void appendIon(OutputStream output, List<?> rows) throws IOException {
         for (var row : rows) {
             FileSerde.write(output, row);

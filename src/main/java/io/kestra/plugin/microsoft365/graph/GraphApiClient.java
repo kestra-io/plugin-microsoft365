@@ -30,14 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * Raw Microsoft Graph client built on the request adapter of a {@link GraphServiceClient}.
- * <p>
- * Going through the SDK request adapter (instead of a plain HTTP client) gives every call the Graph SDK middleware:
- * bearer token acquisition and renewal through the Azure Identity credential (tokens are cached and refreshed before
- * expiry, so long paginations never fail on an expired token), and the retry handler that honours `Retry-After`.
- * Which statuses the retry handler resends is set by the {@link RetryMode}.
- */
+// Goes through the SDK request adapter to get its token renewal and its retry handler, configured by the RetryMode
 final class GraphApiClient {
     static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
@@ -59,7 +52,7 @@ final class GraphApiClient {
 
     GraphApiClient(GraphServiceClient client, RetryMode retryMode) {
         this.adapter = client.getRequestAdapter();
-        // the adapter base URL is "<host>/v1.0"; keep only the host so that both API versions can be targeted
+        // the adapter base URL is "<host>/v1.0": only the host is kept so that both API versions can be targeted
         this.root = stripTrailingSlash(adapter.getBaseUrl()).replaceAll("/(v1\\.0|beta)$", "");
         this.retryOption = new RetryHandlerOption(
             (delay, executionCount, request, response) -> retryMode.retries(response.code(), request.method()),
@@ -102,10 +95,7 @@ final class GraphApiClient {
         return base + (base.contains("?") ? "&" : "?") + query;
     }
 
-    /**
-     * Converts a path or an absolute Graph URL to the form expected inside a {@code $batch} request: relative to the
-     * API version and starting with {@code /}.
-     */
+    // Inside a $batch, urls are relative to the API version and start with a slash
     String batchRelativeUrl(ApiVersion version, String path) {
         if (!isAbsolute(path)) {
             return "/" + relativeToVersion(version, path);
@@ -117,10 +107,7 @@ final class GraphApiClient {
         return "/" + relativeToVersion(version, path.substring(root.length()));
     }
 
-    /**
-     * Strips the leading slashes and an explicit version segment matching {@code version}, and encodes the characters
-     * that are not valid in a URL (e.g. the {@code #} of guest user principal names, {@code #EXT#}).
-     */
+    // Strips the version segment and encodes the characters not valid in a URL (e.g. the # of #EXT# guest users)
     private static String relativeToVersion(ApiVersion version, String path) {
         var relative = stripLeadingSlash(path);
         for (var other : ApiVersion.values()) {
@@ -149,10 +136,7 @@ final class GraphApiClient {
         return send(method, url, headers, body, action, method == HttpMethod.GET);
     }
 
-    /**
-     * @param readOnly whether the call only reads: it is then retried like a {@code GET} when Graph is unavailable
-     *                 (HTTP 503 and 504), whatever its method
-     */
+    // A readOnly call is retried like a GET on HTTP 503 and 504, whatever its method
     byte[] send(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, boolean readOnly) throws IOException {
         try (InputStream response = open(method, url, headers, body, action, readOnly)) {
             if (response == null) {
@@ -163,12 +147,7 @@ final class GraphApiClient {
         }
     }
 
-    /**
-     * Sends a request and streams its response to a file, so that large contents (e.g. a file download) are never
-     * held in memory.
-     *
-     * @return the number of bytes written, {@code 0} when the response has no content
-     */
+    // Streams the response to a file so that a large content is never held in memory, returns the number of bytes
     long sendToFile(HttpMethod method, String url, Map<String, String> headers, byte[] body, String action, File file) throws IOException {
         try (InputStream response = open(method, url, headers, body, action, method == HttpMethod.GET)) {
             if (response == null) {
@@ -219,10 +198,7 @@ final class GraphApiClient {
         }
     }
 
-    /**
-     * Reads the next page of a collection with GET. Fails when the link leaves the Graph host (the token must never be
-     * sent elsewhere) or when the page is not a collection, so that a broken page never ends the pagination silently.
-     */
+    // Fails when the link leaves the Graph host or the page is not a collection, so that a broken page never ends the pagination silently
     static Map<String, Object> nextPage(GraphApiClient api, String nextLink, Map<String, String> headers, String action) throws IOException {
         if (!api.targetsGraph(nextLink)) {
             throw new IllegalStateException("Next page link '%s' does not target %s".formatted(nextLink, api.root()));
@@ -261,10 +237,7 @@ final class GraphApiClient {
     private static final ObjectReader JSON_READER = JacksonMapper.ofJson().readerFor(Object.class)
         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    /**
-     * Parses a file as JSON only when it starts like a JSON object or array, so that a large binary content is never
-     * read to find out that it is not JSON.
-     */
+    // Only parses a file that starts like JSON, so that a large binary is never read for nothing
     static Optional<Object> parseJsonFile(File file) throws IOException {
         try (var in = Files.newInputStream(file.toPath())) {
             int c;
