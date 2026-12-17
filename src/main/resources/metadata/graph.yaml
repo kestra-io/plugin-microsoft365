@@ -1,0 +1,8 @@
+group: io.kestra.plugin.microsoft365.graph
+name: "graph"
+title: "Microsoft Graph"
+description: "Tasks that call any Microsoft Graph API endpoint, with automatic pagination, and run thousands of requests through JSON batching."
+body: "Use the same Microsoft Graph app registration as the other Microsoft 365 tasks (tenant, client ID, client secret or certificate) to call any v1.0 or beta endpoint. Request handles token renewal, throttling retries, pagination and ION storage of large collections. Batch sends any number of requests through $batch, split in batches of 20, keeping dependent requests together and retrying throttled ones, and can build one request per row of an ION file with a request template."
+videos: []
+createdBy: "Kestra Core Team"
+managedBy: "Kestra Core Team"
