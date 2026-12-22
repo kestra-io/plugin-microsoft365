@@ -1,9 +1,8 @@
 
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.models.ItemBody;
-import com.microsoft.graph.models.Message;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
@@ -26,7 +25,7 @@ import jakarta.inject.Inject;
 public class GetTest {
 
     @Mock
-    private GraphServiceClient graphServiceClient;
+    private GraphClient graphClient;
 
     @Inject
     private RunContextFactory runContextFactory;
@@ -48,16 +47,12 @@ public class GetTest {
     @Test
     void run() throws Exception {
         Get spy = Mockito.spy(get);
-        Mockito.doReturn(graphServiceClient).when(spy).createGraphClient(any());
+        Mockito.doReturn(graphClient).when(spy).createGraphClient(any());
 
         RunContext runContext = runContextFactory.of();
 
-        Message message = new Message();
-        message.setId("123");
-        message.setSubject("Test Subject");
-        ItemBody body = new ItemBody();
-        body.setContent("Test Body");
-        message.setBody(body);
+        var message = new Message("123", "Test Subject", null, null, new Message.Body(null, "Test Body"),
+            null, null, null, null, null, null, null, null, null, null, null, null);
 
         try (MockedStatic<GraphMailUtils> utilities = Mockito.mockStatic(GraphMailUtils.class)) {
             utilities.when(() -> GraphMailUtils.fetchMessage(any(), any(), any())).thenReturn(message);

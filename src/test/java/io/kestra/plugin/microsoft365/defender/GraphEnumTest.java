@@ -22,7 +22,7 @@ class GraphEnumTest {
 
         for (var value : values) {
             var expected = ((Enum<?>) value).name().toLowerCase().replace("_", "");
-            assertThat("%s -> %s".formatted(value, value.toGraph().getValue()), value.toGraph().getValue().toLowerCase(), is(expected));
+            assertThat("%s -> %s".formatted(value, value.toGraph()), value.toGraph().toLowerCase(), is(expected));
         }
     }
 

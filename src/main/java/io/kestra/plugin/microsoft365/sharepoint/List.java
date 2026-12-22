@@ -1,10 +1,8 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.Drive;
-import com.microsoft.graph.models.DriveCollectionResponse;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.DriveItemCollectionResponse;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Metric;
 import io.kestra.core.models.annotations.Plugin;
@@ -120,38 +118,28 @@ public class List extends AbstractSharepointTask implements RunnableTask<List.Ou
 
         // Establish SharePoint connection and client
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        GraphClient graphClient = connection.createClient(runContext);
 
         String siteId = connection.getSiteId(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // If driveId is not provided, resolve default document library
         if (driveId == null || driveId.isBlank()) {
-            DriveCollectionResponse drivesResp = graphClient
-                .sites()
-                .bySiteId(siteId)
-                .drives()
-                .get();
+            var drivesResp = graphClient.page(graphClient.request(HttpMethod.GET, "/sites/{}/drives", siteId), DriveItem.Drive.class);
 
-            Drive targetDrive = Objects.requireNonNull(drivesResp.getValue()).stream()
-                .filter(d -> "Documents".equalsIgnoreCase(d.getName()))
+            var targetDrive = Objects.requireNonNull(drivesResp.value()).stream()
+                .filter(d -> "Documents".equalsIgnoreCase(d.name()))
                 .findFirst()
                 .orElseThrow(() -> new RuntimeException("Drive not found in site: " + siteId));
 
-            driveId = targetDrive.getId();
+            driveId = targetDrive.id();
             logger.info("Resolved default document library drive: {}", driveId);
         }
 
         // Fetch folder contents
-        DriveItemCollectionResponse childrenResp = graphClient
-            .drives()
-            .byDriveId(driveId)
-            .items()
-            .byDriveItemId(rFolderId)
-            .children()
-            .get();
+        var childrenResp = graphClient.page(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}/children", driveId, rFolderId), DriveItem.class);
 
-        java.util.List<DriveItem> driveItems = childrenResp.getValue();
+        var driveItems = childrenResp.value();
         java.util.List<Item> items = driveItems.stream()
             .map(Item::fromDriveItem)
             .toList();

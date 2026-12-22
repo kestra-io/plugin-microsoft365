@@ -1,10 +1,10 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
 
-import com.microsoft.graph.drives.item.items.item.delta.DeltaGetResponse;
-import com.microsoft.graph.drives.item.items.item.delta.DeltaRequestBuilder;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -228,7 +228,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 String.format("Path must start with '/'. Provided path: '%s'", rPath));
         }
 
-        GraphServiceClient graphClient;
+        GraphClient graphClient;
         try {
             graphClient = graphClient(runContext);
         } catch (Exception e) {
@@ -270,7 +270,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 runContext.logger().debug("No delta link found - performing full sync");
             }
             
-            DeltaGetResponse deltaResponse;
+            Page<DriveItem> deltaResponse;
             try {
                 deltaResponse = executeDeltaQuery(graphClient, rDriveId, rSiteId, rPath, storedDeltaLink);
             } catch (ApiException e) {
@@ -313,22 +313,22 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             }
             // Diagnostic: log the nextLink/deltaLink we received from Graph for this run
             runContext.logger().debug("Delta response links: @odata.nextLink={} @odata.deltaLink={}",
-                deltaResponse.getOdataNextLink(), deltaResponse.getOdataDeltaLink());
+                deltaResponse.nextLink(), deltaResponse.deltaLink());
             
             List<DriveItem> allItems = new ArrayList<>();
-            if (deltaResponse.getValue() != null) {
-                allItems.addAll(deltaResponse.getValue());
+            if (deltaResponse.value() != null) {
+                allItems.addAll(deltaResponse.value());
             }
 
             // Paginate through all results and capture final delta link
-            String nextLink = deltaResponse.getOdataNextLink();
-            String newDeltaLink = deltaResponse.getOdataDeltaLink();
+            String nextLink = deltaResponse.nextLink();
+            String newDeltaLink = deltaResponse.deltaLink();
             int pageCount = 1;
             
             while (nextLink != null) {
                 runContext.logger().debug("Fetching delta page {}", pageCount + 1);
                 
-                DeltaGetResponse page;
+                Page<DriveItem> page;
                 try {
                     page = fetchDeltaByLink(graphClient, nextLink);
                 } catch (ApiException e) {
@@ -359,11 +359,11 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                 }
                 
                 if (page != null) {
-                    if (page.getValue() != null) {
-                        allItems.addAll(page.getValue());
+                    if (page.value() != null) {
+                        allItems.addAll(page.value());
                     }
-                    newDeltaLink = page.getOdataDeltaLink(); // Update with latest delta link
-                    nextLink = page.getOdataNextLink();
+                    newDeltaLink = page.deltaLink(); // Update with latest delta link
+                    nextLink = page.nextLink();
                     pageCount++;
                 } else {
                     break;
@@ -379,13 +379,13 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             // Process files and check state
             List<OneShareFile> filesToTrigger = new ArrayList<>();
             for (DriveItem item : allItems) {
-                if (item.getFile() != null && item.getDeleted() == null && item.getId() != null) {
+                if (item.file() != null && item.deleted() == null && item.id() != null) {
                     // Create a state entry for this file
-                    String fileUri = item.getId();
-                    String fileVersion = item.getETag() != null ? item.getETag() : String.valueOf(item.getSize());
-                    var modifiedAt = item.getLastModifiedDateTime() != null ?
-                        item.getLastModifiedDateTime().toInstant() :
-                        item.getCreatedDateTime() != null ? item.getCreatedDateTime().toInstant() : Instant.now();
+                    String fileUri = item.id();
+                    String fileVersion = item.eTag() != null ? item.eTag() : String.valueOf(item.size());
+                    var modifiedAt = item.lastModifiedDateTime() != null ?
+                        item.lastModifiedDateTime().toInstant() :
+                        item.createdDateTime() != null ? item.createdDateTime().toInstant() : Instant.now();
 
                     var candidate = StatefulTriggerService.Entry.candidate(fileUri, fileVersion, modifiedAt);
                     var stateUpdate = StatefulTriggerService.computeAndUpdateState(state, candidate, rOn);
@@ -396,7 +396,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
                         filesToTrigger.add(OneShareFile.of(item));
                     } else if (isFirstRun && stateUpdate.isNew()) {
                         // First run: just mark files as seen without triggering
-                        runContext.logger().debug("First run - marking existing file as seen: {}", item.getName());
+                        runContext.logger().debug("First run - marking existing file as seen: {}", item.name());
                     }
                 }
             }
@@ -472,8 +472,8 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         }
     }
 
-    protected DeltaGetResponse executeDeltaQuery(
-        GraphServiceClient graphClient,
+    protected Page<DriveItem> executeDeltaQuery(
+        GraphClient graphClient,
         String driveId,
         String siteId,
         String path,
@@ -482,9 +482,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
 
         // If we have a delta link from previous call, use it directly
         if (deltaLink != null) {
-            // Use the request builder directly from the delta link without requiring a driveId
-            DeltaRequestBuilder builder = new DeltaRequestBuilder(deltaLink, graphClient.getRequestAdapter());
-            return builder.get();
+            return graphClient.page(graphClient.link(deltaLink), DriveItem.class);
         }
 
         // Initial delta query for specific folder path
@@ -496,26 +494,19 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             var normalizedPath = normalizePath(path);
             var itemId = normalizedPath.isEmpty() ? "root" : "root:/%s:".formatted(normalizedPath);
 
-            if (driveId != null) {
-                return graphClient.drives().byDriveId(driveId).items().byDriveItemId(itemId).delta().get();
-            } else {
+            var deltaDriveId = driveId;
+            if (deltaDriveId == null) {
                 // For site-based access
-                var drive = graphClient.sites().bySiteId(siteId).drive().get();
-                
-                if (drive == null || drive.getId() == null) {
+                var drive = graphClient.send(graphClient.request(HttpMethod.GET, "/sites/{}/drive", siteId), DriveItem.Drive.class);
+
+                if (drive == null || drive.id() == null) {
                     throw new IllegalStateException(
                         String.format("Failed to retrieve drive for site '%s'", siteId));
                 }
-                
-                String siteDriveId = drive.getId();
-
-                return graphClient.drives()
-                    .byDriveId(siteDriveId)
-                    .items()
-                    .byDriveItemId(itemId)
-                    .delta()
-                    .get();
+                deltaDriveId = drive.id();
             }
+
+            return graphClient.page(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}/delta()", deltaDriveId, itemId), DriveItem.class);
         } catch (ApiException e) {
             if (e.getResponseStatusCode() == 404) {
                 throw new IllegalArgumentException(
@@ -540,13 +531,12 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         return path == null ? "" : path.strip().replaceAll("^/+|/+$", "");
     }
 
-    protected DeltaGetResponse fetchDeltaByLink(GraphServiceClient graphClient, String nextLink) throws Exception {
+    protected Page<DriveItem> fetchDeltaByLink(GraphClient graphClient, String nextLink) throws Exception {
         if (nextLink == null || nextLink.trim().isEmpty()) {
             throw new IllegalArgumentException("Next link cannot be empty");
         }
         
-        DeltaRequestBuilder builder = new DeltaRequestBuilder(nextLink, graphClient.getRequestAdapter());
-        return builder.get();
+        return graphClient.page(graphClient.link(nextLink), DriveItem.class);
     }
 
     @Builder

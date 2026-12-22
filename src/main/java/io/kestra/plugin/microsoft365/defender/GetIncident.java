@@ -1,6 +1,6 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Incident;
+import com.microsoft.kiota.HttpMethod;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -81,13 +81,14 @@ public class GetIncident extends AbstractDefender implements RunnableTask<GetInc
             .orElseThrow(() -> new IllegalArgumentException("incidentId is required"));
         var rExpandAlerts = runContext.render(expandAlerts).as(Boolean.class).orElse(false);
 
-        Incident incident;
+        Map<String, Object> incident;
         try {
-            incident = graphClient(runContext).security().incidents().byIncidentId(rIncidentId).get(config -> {
-                if (rExpandAlerts) {
-                    config.queryParameters.expand = new String[]{"alerts"};
-                }
-            });
+            var client = graphClient(runContext);
+            var request = client.request(HttpMethod.GET, "/security/incidents/{}{?%24expand}", rIncidentId);
+            if (rExpandAlerts) {
+                request.addQueryParameter("%24expand", "alerts");
+            }
+            incident = client.send(request, DefenderUtils.mapType());
         } catch (ApiException e) {
             throw DefenderUtils.graphError(e, "get incident '%s'".formatted(rIncidentId));
         }

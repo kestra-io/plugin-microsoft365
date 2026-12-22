@@ -1,6 +1,6 @@
 package io.kestra.plugin.microsoft365.sharepoint.models;
 
-import com.microsoft.graph.models.DriveItem;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Value;
@@ -52,14 +52,14 @@ public class Item {
 
     public static Item fromDriveItem(DriveItem driveItem) {
         return Item.builder()
-            .id(driveItem.getId())
-            .name(driveItem.getName())
-            .size(driveItem.getSize())
-            .createdDateTime(driveItem.getCreatedDateTime())
-            .lastModifiedDateTime(driveItem.getLastModifiedDateTime())
-            .webUrl(driveItem.getWebUrl())
-            .isFolder(driveItem.getFolder() != null)
-            .isFile(driveItem.getFile() != null)
+            .id(driveItem.id())
+            .name(driveItem.name())
+            .size(driveItem.size())
+            .createdDateTime(driveItem.createdDateTime())
+            .lastModifiedDateTime(driveItem.lastModifiedDateTime())
+            .webUrl(driveItem.webUrl())
+            .isFolder(driveItem.folder() != null)
+            .isFile(driveItem.file() != null)
             .build();
     }
 }

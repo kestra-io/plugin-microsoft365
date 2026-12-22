@@ -1,6 +1,7 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.plugin.microsoft365.GraphClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
@@ -422,14 +423,9 @@ class UploadIT {
                 .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
                 .build();
 
-            GraphServiceClient graphClient = connection.createClient(runContext);
+            GraphClient graphClient = connection.createClient(runContext);
             String driveId = connection.getDriveId(runContext, graphClient);
-            InputStream downloadedStream = graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(uploadOutput.getItemId())
-                .content()
-                .get();
+            InputStream downloadedStream = graphClient.stream(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}/content", driveId, uploadOutput.getItemId()));
 
             String downloadedContent = new String(downloadedStream.readAllBytes());
 
@@ -470,16 +466,12 @@ class UploadIT {
                 .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
                 .build();
 
-            GraphServiceClient graphClient = connection.createClient(runContext);
+            GraphClient graphClient = connection.createClient(runContext);
             String driveId = connection.getDriveId(runContext, graphClient);
 
             for (String itemId : itemIds) {
                 try {
-                    graphClient.drives()
-                        .byDriveId(driveId)
-                        .items()
-                        .byDriveItemId(itemId)
-                        .delete();
+                    graphClient.execute(graphClient.request(HttpMethod.DELETE, "/drives/{}/items/{}", driveId, itemId));
                     log.info("Deleted test item: {}", itemId);
                 } catch (Exception e) {
                     log.warn("Failed to delete test item {}: {}", itemId, e.getMessage());

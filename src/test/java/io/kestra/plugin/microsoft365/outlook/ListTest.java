@@ -1,9 +1,9 @@
 
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.models.Message;
-import com.microsoft.graph.models.MessageCollectionResponse;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Message;
+import io.kestra.plugin.microsoft365.graph.Page;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
@@ -29,7 +29,7 @@ import jakarta.inject.Inject;
 public class ListTest {
 
     @Mock
-    private GraphServiceClient graphServiceClient;
+    private GraphClient graphClient;
 
     @Inject
     private RunContextFactory runContextFactory;
@@ -50,18 +50,16 @@ public class ListTest {
     @Test
     void run() throws Exception {
         List spy = Mockito.spy(list);
-        Mockito.doReturn(graphServiceClient).when(spy).createGraphClient(any());
+        Mockito.doReturn(graphClient).when(spy).createGraphClient(any());
 
         try (MockedStatic<GraphMailUtils> utilities = Mockito.mockStatic(GraphMailUtils.class)) {
             RunContext runContext = runContextFactory.of();
 
-            MessageCollectionResponse messageCollectionResponse = new MessageCollectionResponse();
-            Message message = new Message();
-            message.setId("123");
-            message.setSubject("Test Subject");
-            messageCollectionResponse.setValue(Collections.singletonList(message));
+            var message = new Message("123", "Test Subject", null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null);
+            var page = new Page<>(Collections.singletonList(message), null, null);
 
-            utilities.when(() -> GraphMailUtils.fetchMessages(any(), any(), any(), any(), any(), any())).thenReturn(messageCollectionResponse);
+            utilities.when(() -> GraphMailUtils.fetchMessages(any(), any(), any(), any(), any(), any())).thenReturn(page);
 
             spy = List.builder()
                 .id("list-task-" + IdUtils.create())

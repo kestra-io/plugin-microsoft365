@@ -1,8 +1,8 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.models.Attachment;
-import com.microsoft.graph.models.Message;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Attachment;
+import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.property.Property;
@@ -102,7 +102,7 @@ public class Get extends AbstractMicrosoftGraphIdentityConnection implements Run
     public Output run (RunContext runContext) throws Exception {
         Logger logger = runContext.logger();
 
-        GraphServiceClient graphClient = this.createGraphClient(runContext);
+        GraphClient graphClient = this.createGraphClient(runContext);
 
         String rMsgId = runContext.render(messageId).as(String.class).orElseThrow();
         String rUser = userEmail != null ? runContext.render(userEmail).as(String.class).orElse(null) : null;
@@ -121,11 +121,11 @@ public class Get extends AbstractMicrosoftGraphIdentityConnection implements Run
             throw new IllegalStateException("Failed to retrieve message from Microsoft Graph API");
         }
 
-        logger.info("Retrieved message: {}", message.getSubject());
+        logger.info("Retrieved message: {}", message.subject());
 
         // Get attachments if requested
         java.util.List<AttachmentInfo> attachmentInfos = new ArrayList<>();
-        if (rIncludeAttachment && Boolean.TRUE.equals(message.getHasAttachments())) {
+        if (rIncludeAttachment && Boolean.TRUE.equals(message.hasAttachments())) {
             logger.debug("Retrieving attachment information");
 
             List<Attachment> attachments = GraphMailUtils.fetchAttachments(graphClient, rUser, rMsgId);
@@ -135,33 +135,33 @@ public class Get extends AbstractMicrosoftGraphIdentityConnection implements Run
             }
             attachmentInfos = attachments.stream()
                 .map(att -> AttachmentInfo.builder()
-                    .id(att.getId())
-                    .name(att.getName())
-                    .contentType(att.getContentType())
-                    .size(att.getSize() != null ? att.getSize().longValue() : null)
+                    .id(att.id())
+                    .name(att.name())
+                    .contentType(att.contentType())
+                    .size(att.size() != null ? att.size().longValue() : null)
                     .build())
                 .toList();
         }
 
         MessageDetail detail = MessageDetail.builder()
-            .id(message.getId())
-            .subject(message.getSubject())
-            .bodyContent(Objects.requireNonNull(message.getBody()).getContent())
-            .bodyType(String.valueOf(message.getBody().getContentType()))
-            .bodyPreview(message.getBodyPreview())
-            .senderMail(message.getSender() != null && message.getSender().getEmailAddress() != null ? message.getSender().getEmailAddress().getAddress() : null)
-            .fromMail(message.getFrom() != null && message.getFrom().getEmailAddress() != null ? message.getFrom().getEmailAddress().getAddress() : null)
-            .toRecipients(message.getToRecipients() != null ? message.getToRecipients().stream().map(r -> r.getEmailAddress() != null ? r.getEmailAddress().getAddress() : null).filter(Objects::nonNull).toList() : java.util.List.of())
-            .ccRecipients(message.getCcRecipients() != null ? message.getCcRecipients().stream().map(r -> r.getEmailAddress() != null ? r.getEmailAddress().getAddress() : null).filter(Objects::nonNull).toList() : java.util.List.of())
-            .bccRecipients(message.getBccRecipients() != null ? message.getBccRecipients().stream().map(r -> r.getEmailAddress() != null ? r.getEmailAddress().getAddress() : null).filter(Objects::nonNull).toList() : java.util.List.of())
-            .receivedDateTime(message.getReceivedDateTime())
-            .sentDateTime(message.getSentDateTime())
-            .isRead(message.getIsRead())
-            .hasAttachments(message.getHasAttachments())
-            .importance(message.getImportance() != null ? message.getImportance().toString() : null)
-            .conversationId(message.getConversationId())
-            .conversationIndex(Arrays.toString(message.getConversationIndex()))
-            .internetMessageId(message.getInternetMessageId())
+            .id(message.id())
+            .subject(message.subject())
+            .bodyContent(Objects.requireNonNull(message.body()).content())
+            .bodyType(String.valueOf(message.body().contentTypeName()))
+            .bodyPreview(message.bodyPreview())
+            .senderMail(message.sender() != null && message.sender().emailAddress() != null ? message.sender().emailAddress().address() : null)
+            .fromMail(message.from() != null && message.from().emailAddress() != null ? message.from().emailAddress().address() : null)
+            .toRecipients(message.toRecipients() != null ? message.toRecipients().stream().map(r -> r.emailAddress() != null ? r.emailAddress().address() : null).filter(Objects::nonNull).toList() : java.util.List.of())
+            .ccRecipients(message.ccRecipients() != null ? message.ccRecipients().stream().map(r -> r.emailAddress() != null ? r.emailAddress().address() : null).filter(Objects::nonNull).toList() : java.util.List.of())
+            .bccRecipients(message.bccRecipients() != null ? message.bccRecipients().stream().map(r -> r.emailAddress() != null ? r.emailAddress().address() : null).filter(Objects::nonNull).toList() : java.util.List.of())
+            .receivedDateTime(message.receivedDateTime())
+            .sentDateTime(message.sentDateTime())
+            .isRead(message.isRead())
+            .hasAttachments(message.hasAttachments())
+            .importance(message.importanceName())
+            .conversationId(message.conversationId())
+            .conversationIndex(Arrays.toString(message.conversationIndex()))
+            .internetMessageId(message.internetMessageId())
             .attachments(attachmentInfos)
             .build();
 

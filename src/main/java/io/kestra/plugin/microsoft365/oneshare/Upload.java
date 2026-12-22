@@ -1,11 +1,11 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.graph.core.models.IProgressCallback;
-import com.microsoft.graph.core.models.UploadResult;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.UploadSession;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.graph.core.models.UploadSession;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -226,7 +226,7 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        GraphClient client = this.graphClient(runContext);
         Logger logger = runContext.logger();
 
         // Render all properties
@@ -309,7 +309,7 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
                     String.format("Failed to upload file '%s': No response received from Microsoft Graph API", rFileName));
             }
 
-            logger.info("File uploaded successfully. ID: {}, Size: {} bytes", result.getId(), result.getSize());
+            logger.info("File uploaded successfully. ID: {}, Size: {} bytes", result.id(), result.size());
 
             return Output.builder()
                     .file(OneShareFile.of(result))
@@ -367,14 +367,14 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
      * Simple upload for files smaller than the threshold.
      * Uses a single PUT request to upload the entire file.
      */
-    private DriveItem simpleUpload(GraphServiceClient client, File file, String driveId,
+    private DriveItem simpleUpload(GraphClient client, File file, String driveId,
                                    String parentId, String fileName, ConflictBehavior conflictBehavior,
                                    Logger logger) throws Exception {
         try (InputStream fileStream = Files.newInputStream(file.toPath())) {
             String itemPath = buildItemPath(parentId, fileName);
 
             // For simple upload, conflict behavior is handled via query parameters
-            // However, the SDK doesn't directly support this in content().put()
+            // However, this is not sent with the content PUT
             // So we use the default behavior (replace)
             if (conflictBehavior == ConflictBehavior.FAIL) {
                 logger.warn("FAIL conflict behavior is not fully supported for simple uploads. " +
@@ -382,12 +382,9 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
             }
 
             try {
-                return client.drives()
-                        .byDriveId(driveId)
-                        .items()
-                        .byDriveItemId(itemPath)
-                        .content()
-                        .put(fileStream);
+                var request = client.request(HttpMethod.PUT, "/drives/{}/items/{}/content", driveId, itemPath);
+                request.setStreamContent(fileStream, "application/octet-stream");
+                return client.send(request, DriveItem.class);
             } catch (ApiException e) {
                 if (e.getResponseStatusCode() == 404) {
                     throw new IllegalArgumentException(
@@ -415,7 +412,7 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
      * Resumable upload for large files.
      * Creates an upload session and uploads the file in chunks with progress tracking and retry logic.
      */
-    private DriveItem uploadResumable(GraphServiceClient client, File file, long fileSize,
+    private DriveItem uploadResumable(GraphClient client, File file, long fileSize,
                                      String driveId, String parentId, String fileName,
                                      int maxSliceSize, int maxAttempts, ConflictBehavior conflictBehavior,
                                      RunContext runContext, Logger logger) throws Exception {

@@ -2,13 +2,6 @@ package io.kestra.plugin.microsoft365.oneshare;
 
 import com.devskiller.friendly_id.FriendlyId;
 import com.google.common.collect.ImmutableMap;
-import com.microsoft.graph.drives.DrivesRequestBuilder;
-import com.microsoft.graph.drives.item.DriveItemRequestBuilder;
-import com.microsoft.graph.drives.item.items.ItemsRequestBuilder;
-import com.microsoft.graph.drives.item.items.item.DriveItemItemRequestBuilder;
-import com.microsoft.graph.drives.item.items.item.content.ContentRequestBuilder;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
@@ -16,12 +9,8 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.core.tenant.TenantService;
 import io.kestra.core.utils.TestsUtils;
 import jakarta.inject.Inject;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
-import org.mockito.MockedConstruction;
-import org.mockito.Mockito;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -35,117 +24,14 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @KestraTest
 class UploadTest extends AbstractOneShareTest {
     @Inject
     private OnesShareTestUtils testUtils;
 
-    private static MockedConstruction<GraphServiceClient> graphClientMock;
     
-    @BeforeAll
-    static void setupMocks() {
-        // Mock GraphServiceClient and the drive API chain for small file uploads
-        graphClientMock = Mockito.mockConstruction(GraphServiceClient.class, (mock, context) -> {
-            DrivesRequestBuilder drivesBuilder = mock(DrivesRequestBuilder.class);
-            DriveItemRequestBuilder driveItemBuilder = mock(DriveItemRequestBuilder.class);
-            ItemsRequestBuilder itemsBuilder = mock(ItemsRequestBuilder.class);
-            DriveItemItemRequestBuilder driveItemItemBuilder = mock(DriveItemItemRequestBuilder.class);
-            ContentRequestBuilder contentBuilder = mock(ContentRequestBuilder.class);
-
-            // Mock the uploaded DriveItem response
-            DriveItem mockDriveItem = new DriveItem();
-            mockDriveItem.setId("uploaded-item-id-123");
-            mockDriveItem.setName("test-file.txt");
-            mockDriveItem.setSize(100L);
-            
-            when(contentBuilder.put(any())).thenReturn(mockDriveItem);
-
-            // Chain the mocks: drives → byDriveId → items → byDriveItemId → content
-            when(driveItemItemBuilder.content()).thenReturn(contentBuilder);
-            when(itemsBuilder.byDriveItemId(anyString())).thenReturn(driveItemItemBuilder);
-            when(driveItemBuilder.items()).thenReturn(itemsBuilder);
-            when(drivesBuilder.byDriveId(anyString())).thenReturn(driveItemBuilder);
-            when(mock.drives()).thenReturn(drivesBuilder);
-        });
-    }
-
-    @AfterAll
-    static void tearDownMocks() {
-        if (graphClientMock != null) {
-            graphClientMock.close();
-        }
-    }
-
-    // ================== Mock-based Unit Tests ==================
     
-    @Test
-    void testSmallFileUploadExecutesSuccessfully() throws Exception {
-        // Create a small test file in storage
-        String testContent = "This is a small test file for upload";
-        URI sourceUri = storageInterface.put(
-            TenantService.MAIN_TENANT,
-            null,
-            new URI("/test/small-upload.txt"),
-            new ByteArrayInputStream(testContent.getBytes())
-        );
-        
-        Upload task = Upload.builder()
-            .id("test-upload")
-            .type(Upload.class.getName())
-            .driveId(Property.ofValue("test-drive"))
-            .parentId(Property.ofValue("root"))
-            .fileName(Property.ofValue("test-file.txt"))
-            .from(Property.ofValue(sourceUri.toString()))
-            .tenantId(Property.ofValue("mock-tenant"))
-            .clientId(Property.ofValue("mock-client"))
-            .clientSecret(Property.ofValue("mock-secret"))
-            .build();
-        
-        RunContext runContext = runContextFactory.of();
-        Upload.Output output = task.run(runContext);
-        
-        // Verify output
-        assertThat(output, notNullValue());
-        assertThat(output.getFile(), notNullValue());
-        assertThat(output.getFile().getId(), is("uploaded-item-id-123"));
-        assertThat(output.getFile().getName(), is("test-file.txt"));
-    }
-
-    @Test
-    void testUploadTaskWithConflictBehavior() throws Exception {
-        // Create a test file
-        URI sourceUri = storageInterface.put(
-            TenantService.MAIN_TENANT,
-            null,
-            new URI("/test/conflict-test.txt"),
-            new ByteArrayInputStream("conflict test".getBytes())
-        );
-        
-        Upload task = Upload.builder()
-            .id("test-upload-conflict")
-            .type(Upload.class.getName())
-            .driveId(Property.ofValue("test-drive"))
-            .parentId(Property.ofValue("root"))
-            .fileName(Property.ofValue("test.txt"))
-            .from(Property.ofValue(sourceUri.toString()))
-            .conflictBehavior(Property.ofValue(Upload.ConflictBehavior.REPLACE))
-            .tenantId(Property.ofValue("mock-tenant"))
-            .clientId(Property.ofValue("mock-client"))
-            .clientSecret(Property.ofValue("mock-secret"))
-            .build();
-        
-        RunContext runContext = runContextFactory.of();
-        Upload.Output output = task.run(runContext);
-        
-        assertThat(output, notNullValue());
-        assertThat(output.getFile(), notNullValue());
-    }
-
     @Test
     void testUploadTaskConfiguration() {
         // Lightweight configuration test

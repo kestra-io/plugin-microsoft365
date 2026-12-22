@@ -4,7 +4,6 @@ import com.azure.core.credential.TokenCredential;
 import com.azure.identity.ClientCertificateCredentialBuilder;
 import com.azure.identity.ClientSecretCredentialBuilder;
 import com.azure.identity.DefaultAzureCredentialBuilder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -43,7 +42,7 @@ public abstract class AbstractGraphConnection extends Task implements MicrosoftG
     @ToString.Exclude
     protected ProxyConfiguration proxy;
 
-    public GraphServiceClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
+    public GraphClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
         var rProxy = ProxySupport.render(runContext, this.proxy);
         return ProxySupport.graphClient(this.credentials(runContext, rProxy), rProxy);
     }

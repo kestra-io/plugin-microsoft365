@@ -131,7 +131,7 @@ class DefenderCharacterizationTest extends GraphCharacterizationBase {
         assertJson(body("POST", "/v1.0"), "{\"query\":\"DeviceEvents | take 1\",\"timespan\":\"P3D\"}");
         assertOutput(output, """
             {"schema":[{"name":"Timestamp","type":"DateTime"},{"name":"Big","type":"Int64"},{"name":"Name","type":"String"},{"name":"Score","type":"Double"}],
-             "rows":[{"Timestamp":"2026-10-24T10:00:00.123456700Z","Big":9007199254740992,"Name":"n","Score":1.5,"RawDateTime":"2026-10-24T10:00:00.1200000+00:00","Dyn":{"b":[1.5,"x"]}}],"count":1}""");
+             "rows":[{"Timestamp":"2026-10-24T10:00:00.123456700Z","Big":9007199254740993,"Name":"n","Score":1.5,"RawDateTime":"2026-10-24T10:00:00.1200000+00:00","Dyn":{"b":[1.5,"x"]}}],"count":1}""");
     }
 
     @Test

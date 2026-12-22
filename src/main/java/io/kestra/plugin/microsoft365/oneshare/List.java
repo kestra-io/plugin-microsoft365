@@ -1,9 +1,9 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.graph.drives.item.items.item.children.ChildrenRequestBuilder;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.DriveItemCollectionResponse;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -82,7 +82,7 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        GraphClient client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rItemId = runContext.render(this.itemId).as(String.class).orElse(null);
 
@@ -90,14 +90,10 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
 
         try {
             // Fetch first page
-            DriveItemCollectionResponse result;
+            Page<DriveItem> result;
             try {
-                result = client.drives()
-                    .byDriveId(rDriveId)
-                    .items()
-                    .byDriveItemId(Objects.requireNonNullElse(rItemId, "root"))
-                    .children()
-                    .get();
+                result = client.page(client.request(HttpMethod.GET, "/drives/{}/items/{}/children",
+                    rDriveId, Objects.requireNonNullElse(rItemId, "root")), DriveItem.class);
             } catch (ApiException e) {
                 if (e.getResponseStatusCode() == 404) {
                     throw new IllegalArgumentException(
@@ -134,20 +130,20 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
 
             // Collect all items from all pages
             java.util.List<DriveItem> allItems = new ArrayList<>();
-            if (result.getValue() != null) {
-                allItems.addAll(result.getValue());
+            if (result.value() != null) {
+                allItems.addAll(result.value());
             }
 
             // Paginate through all remaining pages
-            String nextLink = result.getOdataNextLink();
+            String nextLink = result.nextLink();
             int pageCount = 1;
             
             while (nextLink != null) {
                 runContext.logger().debug("Fetching page {} from nextLink", pageCount + 1);
                 
-                DriveItemCollectionResponse nextPage;
+                Page<DriveItem> nextPage;
                 try {
-                    nextPage = fetchNextPage(client, nextLink);
+                    nextPage = client.page(client.link(nextLink), DriveItem.class);
                 } catch (ApiException e) {
                     runContext.logger().warn("Failed to fetch page {}: {}. Returning partial results", 
                         pageCount + 1, e.getMessage());
@@ -172,9 +168,9 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
                     break;
                 }
                 
-                if (nextPage != null && nextPage.getValue() != null) {
-                    allItems.addAll(nextPage.getValue());
-                    nextLink = nextPage.getOdataNextLink();
+                if (nextPage != null && nextPage.value() != null) {
+                    allItems.addAll(nextPage.value());
+                    nextLink = nextPage.nextLink();
                     pageCount++;
                 } else {
                     break;
@@ -207,15 +203,6 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
                 String.format("Unexpected error while listing files in drive '%s': %s", 
                     rDriveId, e.getMessage()), e);
         }
-    }
-
-    /**
-     * Fetch the next page of results using the @odata.nextLink URL
-     */
-    private DriveItemCollectionResponse fetchNextPage(GraphServiceClient client, String nextLink) throws Exception {
-        // Use the ChildrenRequestBuilder with the nextLink URL
-        ChildrenRequestBuilder builder = new ChildrenRequestBuilder(nextLink, client.getRequestAdapter());
-        return builder.get();
     }
 
     @Builder

@@ -1,32 +1,31 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.AlertDetermination;
 
 public enum Determination implements GraphEnum {
-    UNKNOWN(AlertDetermination.Unknown),
-    APT(AlertDetermination.Apt),
-    MALWARE(AlertDetermination.Malware),
-    SECURITY_PERSONNEL(AlertDetermination.SecurityPersonnel),
-    SECURITY_TESTING(AlertDetermination.SecurityTesting),
-    UNWANTED_SOFTWARE(AlertDetermination.UnwantedSoftware),
-    OTHER(AlertDetermination.Other),
-    MULTI_STAGED_ATTACK(AlertDetermination.MultiStagedAttack),
-    COMPROMISED_ACCOUNT(AlertDetermination.CompromisedAccount),
-    PHISHING(AlertDetermination.Phishing),
-    MALICIOUS_USER_ACTIVITY(AlertDetermination.MaliciousUserActivity),
-    NOT_MALICIOUS(AlertDetermination.NotMalicious),
-    NOT_ENOUGH_DATA_TO_VALIDATE(AlertDetermination.NotEnoughDataToValidate),
-    CONFIRMED_ACTIVITY(AlertDetermination.ConfirmedActivity),
-    LINE_OF_BUSINESS_APPLICATION(AlertDetermination.LineOfBusinessApplication);
+    UNKNOWN("unknown"),
+    APT("apt"),
+    MALWARE("malware"),
+    SECURITY_PERSONNEL("securityPersonnel"),
+    SECURITY_TESTING("securityTesting"),
+    UNWANTED_SOFTWARE("unwantedSoftware"),
+    OTHER("other"),
+    MULTI_STAGED_ATTACK("multiStagedAttack"),
+    COMPROMISED_ACCOUNT("compromisedAccount"),
+    PHISHING("phishing"),
+    MALICIOUS_USER_ACTIVITY("maliciousUserActivity"),
+    NOT_MALICIOUS("notMalicious"),
+    NOT_ENOUGH_DATA_TO_VALIDATE("notEnoughDataToValidate"),
+    CONFIRMED_ACTIVITY("confirmedActivity"),
+    LINE_OF_BUSINESS_APPLICATION("lineOfBusinessApplication");
 
-    private final AlertDetermination graphValue;
+    private final String graphValue;
 
-    Determination(AlertDetermination graphValue) {
+    Determination(String graphValue) {
         this.graphValue = graphValue;
     }
 
     @Override
-    public AlertDetermination toGraph() {
+    public String toGraph() {
         return graphValue;
     }
 }

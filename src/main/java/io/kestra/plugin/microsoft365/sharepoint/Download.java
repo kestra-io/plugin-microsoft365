@@ -1,10 +1,11 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.DriveItem;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import com.microsoft.kiota.ApiException;
 
 import io.kestra.plugin.microsoft365.GraphDownloadErrors;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.property.Property;
@@ -86,7 +87,7 @@ public class Download extends AbstractSharepointTask implements RunnableTask<Dow
     @Override
     public Output run(RunContext runContext) throws Exception {
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        GraphClient client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String itemRef;
@@ -98,14 +99,13 @@ public class Download extends AbstractSharepointTask implements RunnableTask<Dow
             throw new IllegalArgumentException("Either itemId or itemPath must be provided");
         }
 
-        var item = client.drives().byDriveId(driveId).items().byDriveItemId(itemRef);
 
         DriveItem driveItem;
         InputStream content;
         try {
-            // metadata still drives the outputs, only the download itself moves to the SDK
-            driveItem = item.get();
-            content = item.content().get();
+            // metadata still drives the outputs, the content call only returns bytes
+            driveItem = client.send(client.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, itemRef), DriveItem.class);
+            content = client.stream(client.request(HttpMethod.GET, "/drives/{}/items/{}/content", driveId, itemRef));
         } catch (ApiException e) {
             // a wrong itemId or itemPath fails on the metadata call, so both belong in the same handler
             throw GraphDownloadErrors.of(e, itemRef, driveId);
@@ -120,15 +120,15 @@ public class Download extends AbstractSharepointTask implements RunnableTask<Dow
 
         URI fileUri;
         try (InputStream fileStream = content) {
-            fileUri = runContext.storage().putFile(fileStream, driveItem.getName());
+            fileUri = runContext.storage().putFile(fileStream, driveItem.name());
         }
 
         return Output.builder()
-            .itemId(driveItem.getId())
-            .name(driveItem.getName())
+            .itemId(driveItem.id())
+            .name(driveItem.name())
             .uri(fileUri.toString())
-            .size(driveItem.getSize())
-            .webUrl(driveItem.getWebUrl())
+            .size(driveItem.size())
+            .webUrl(driveItem.webUrl())
             .build();
     }
 

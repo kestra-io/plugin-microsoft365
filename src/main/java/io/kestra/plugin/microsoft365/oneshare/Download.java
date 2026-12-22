@@ -1,6 +1,7 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
 import com.microsoft.kiota.ApiException;
 
 import io.kestra.plugin.microsoft365.GraphDownloadErrors;
@@ -88,7 +89,7 @@ public class Download extends AbstractOneShareTask implements RunnableTask<Downl
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        GraphClient client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rItemId = runContext.render(this.itemId).as(String.class).orElseThrow();
 
@@ -105,7 +106,7 @@ public class Download extends AbstractOneShareTask implements RunnableTask<Downl
             // Get the file content stream
             InputStream inputStream;
             try {
-                inputStream = client.drives().byDriveId(rDriveId).items().byDriveItemId(rItemId).content().get();
+                inputStream = client.stream(client.request(HttpMethod.GET, "/drives/{}/items/{}/content", rDriveId, rItemId));
             } catch (ApiException e) {
                 throw GraphDownloadErrors.of(e, rItemId, rDriveId);
             }

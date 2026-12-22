@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import com.microsoft.graph.models.UploadSession;
+import com.microsoft.graph.core.models.UploadSession;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
@@ -104,7 +104,7 @@ class ProxyGraphWiringTest {
                 task -> task.upload()
             );
 
-            assertThat(item.getId(), is("item-1"));
+            assertThat(item.id(), is("item-1"));
             assertThat(proxy.authenticatedRequests(), hasItem("PUT " + session.getUploadUrl()));
         }
     }

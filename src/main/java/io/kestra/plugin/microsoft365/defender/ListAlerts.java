@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Alert;
-import com.microsoft.graph.models.security.AlertCollectionResponse;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -144,17 +144,18 @@ public class ListAlerts extends AbstractDefender implements RunnableTask<ListAle
         runContext.logger().info("Listing up to {} Defender alerts (filter: {})", rTop, rFilter);
 
         var client = graphClient(runContext);
-        List<Alert> alerts;
+        List<Map<String, Object>> alerts;
         try {
-            var firstPage = client.security().alertsV2().get(config -> {
-                config.queryParameters.top = rTop;
-                config.queryParameters.filter = rFilter;
-            });
+            var request = client.request(HttpMethod.GET, "/security/alerts_v2{?%24filter,%24top}");
+            request.addQueryParameter("%24top", rTop);
+            if (rFilter != null) {
+                request.addQueryParameter("%24filter", rFilter);
+            }
             alerts = DefenderUtils.collectPages(
-                firstPage,
-                AlertCollectionResponse::getValue,
-                AlertCollectionResponse::getOdataNextLink,
-                next -> client.security().alertsV2().withUrl(next).get(),
+                client.page(request, DefenderUtils.mapType()),
+                Page::value,
+                Page::nextLink,
+                next -> client.page(client.link(next), DefenderUtils.mapType()),
                 rTop
             );
         } catch (ApiException e) {

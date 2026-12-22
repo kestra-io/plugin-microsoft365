@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Incident;
-import com.microsoft.graph.models.security.IncidentCollectionResponse;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -131,20 +131,21 @@ public class ListIncidents extends AbstractDefender implements RunnableTask<List
         runContext.logger().info("Listing up to {} Defender incidents (filter: {})", rTop, rFilter);
 
         var client = graphClient(runContext);
-        List<Incident> incidents;
+        List<Map<String, Object>> incidents;
         try {
-            var firstPage = client.security().incidents().get(config -> {
-                config.queryParameters.top = Math.min(rTop, PAGE_SIZE);
-                config.queryParameters.filter = rFilter;
-                if (rExpandAlerts) {
-                    config.queryParameters.expand = new String[]{"alerts"};
-                }
-            });
+            var request = client.request(HttpMethod.GET, "/security/incidents{?%24expand,%24filter,%24top}");
+            request.addQueryParameter("%24top", Math.min(rTop, PAGE_SIZE));
+            if (rFilter != null) {
+                request.addQueryParameter("%24filter", rFilter);
+            }
+            if (rExpandAlerts) {
+                request.addQueryParameter("%24expand", "alerts");
+            }
             incidents = DefenderUtils.collectPages(
-                firstPage,
-                IncidentCollectionResponse::getValue,
-                IncidentCollectionResponse::getOdataNextLink,
-                next -> client.security().incidents().withUrl(next).get(),
+                client.page(request, DefenderUtils.mapType()),
+                Page::value,
+                Page::nextLink,
+                next -> client.page(client.link(next), DefenderUtils.mapType()),
                 rTop
             );
         } catch (ApiException e) {

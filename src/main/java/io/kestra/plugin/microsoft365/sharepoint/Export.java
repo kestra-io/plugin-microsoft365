@@ -1,7 +1,8 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.property.Property;
@@ -93,21 +94,17 @@ public class Export extends AbstractSharepointTask implements RunnableTask<Expor
     @Override
     public Output run(RunContext runContext) throws Exception {
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        GraphClient client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         // Get the file metadata
         DriveItem driveItem;
         if (itemId != null) {
             String rItemId = runContext.render(itemId).as(String.class).orElseThrow();
-            driveItem = client.drives().byDriveId(driveId)
-                .items().byDriveItemId(rItemId)
-                .get();
+            driveItem = client.send(client.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, rItemId), DriveItem.class);
         } else if (itemPath != null) {
             String rItemPath = runContext.render(itemPath).as(String.class).orElseThrow();
-            driveItem = client.drives().byDriveId(driveId)
-                .items().byDriveItemId("root:" + rItemPath + ":")
-                .get();
+            driveItem = client.send(client.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, "root:" + rItemPath + ":"), DriveItem.class);
         } else {
             throw new IllegalArgumentException("Either itemId or itemPath must be provided");
         }
@@ -118,15 +115,12 @@ public class Export extends AbstractSharepointTask implements RunnableTask<Expor
 
         // Download the file content with format conversion
         // The Microsoft Graph API endpoint is: GET /drives/{driveId}/items/{itemId}/content?format={format}
-        InputStream fileStream = client.drives().byDriveId(driveId)
-            .items().byDriveItemId(driveItem.getId())
-            .content()
-            .get(requestConfiguration -> {
-                requestConfiguration.queryParameters.format = rFormat;
-            });
+        var request = client.request(HttpMethod.GET, "/drives/{}/items/{}/content{?%24format}", driveId, driveItem.id());
+        request.addQueryParameter("%24format", rFormat);
+        InputStream fileStream = client.stream(request);
 
         // Update filename with new extension
-        String fileName = driveItem.getName();
+        String fileName = driveItem.name();
         int lastDotIndex = fileName.lastIndexOf('.');
         if (lastDotIndex > 0) {
             fileName = fileName.substring(0, lastDotIndex) + "." + rFormat;
@@ -137,15 +131,15 @@ public class Export extends AbstractSharepointTask implements RunnableTask<Expor
         // Store the file in Kestra's internal storage
         URI fileUri = runContext.storage().putFile(fileStream, fileName);
 
-        runContext.logger().info("Exported file '{}' to format '{}' as '{}'", driveItem.getName(), rFormat, fileName);
+        runContext.logger().info("Exported file '{}' to format '{}' as '{}'", driveItem.name(), rFormat, fileName);
 
         return Output.builder()
-            .itemId(driveItem.getId())
-            .originalName(driveItem.getName())
+            .itemId(driveItem.id())
+            .originalName(driveItem.name())
             .name(fileName)
             .uri(fileUri.toString())
-            .originalSize(driveItem.getSize())
-            .webUrl(driveItem.getWebUrl())
+            .originalSize(driveItem.size())
+            .webUrl(driveItem.webUrl())
             .format(rFormat)
             .build();
     }

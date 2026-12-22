@@ -1,6 +1,5 @@
 package io.kestra.plugin.microsoft365;
 
-import com.microsoft.graph.models.odataerrors.ODataError;
 import com.microsoft.kiota.ApiException;
 
 /**
@@ -32,17 +31,8 @@ public final class GraphDownloadErrors {
                 "Microsoft Graph API is temporarily unavailable. Please retry after some time", e
             );
             default -> new RuntimeException(
-                "Failed to download item '%s' from drive '%s': %s".formatted(itemRef, driveId, message(e)), e
+                "Failed to download item '%s' from drive '%s': %s".formatted(itemRef, driveId, e.getMessage()), e
             );
         };
-    }
-
-    /** An ODataError carries Graph's own explanation, which is more useful than the generic exception message. */
-    private static String message(ApiException e) {
-        if (e instanceof ODataError oDataError && oDataError.getError() != null) {
-            return oDataError.getError().getMessage();
-        }
-
-        return e.getMessage();
     }
 }

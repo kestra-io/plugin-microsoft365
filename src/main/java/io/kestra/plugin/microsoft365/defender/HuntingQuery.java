@@ -1,7 +1,8 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.HuntingQueryResults;
-import com.microsoft.graph.security.microsoftgraphsecurityrunhuntingquery.RunHuntingQueryPostRequestBody;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -127,32 +128,32 @@ public class HuntingQuery extends AbstractDefender implements RunnableTask<Hunti
         var rTimespan = runContext.render(timespan).as(Duration.class).orElse(Duration.ofDays(7));
         var rFetchType = runContext.render(fetchType).as(FetchType.class).orElse(FetchType.STORE);
 
-        var body = new RunHuntingQueryPostRequestBody();
-        body.setQuery(rQuery);
-        body.setTimespan(isoTimespan(rTimespan));
+        var body = Map.of("query", rQuery, "timespan", isoTimespan(rTimespan));
 
-        runContext.logger().info("Running Defender advanced hunting query over {}", body.getTimespan());
-
-        HuntingQueryResults results;
+        runContext.logger().info("Running Defender advanced hunting query over {}", body.get("timespan"));
+        Results results;
         try {
-            results = graphClient(runContext).security().microsoftGraphSecurityRunHuntingQuery().post(body);
+            var client = graphClient(runContext);
+            var request = client.request(HttpMethod.POST, "/security/microsoft.graph.security.runHuntingQuery");
+            results = client.send(GraphClient.withBody(request, body), Results.class);
         } catch (ApiException e) {
             throw DefenderUtils.graphError(e, "run the advanced hunting query");
         }
 
         var schema = new ArrayList<Map<String, String>>();
         var typesByColumn = new HashMap<String, String>();
-        if (results != null && results.getSchema() != null) {
-            for (var column : results.getSchema()) {
-                schema.add(Map.of("name", column.getName(), "type", column.getType() == null ? "" : column.getType()));
+        if (results != null && results.schema() != null) {
+            for (var column : results.schema()) {
+                schema.add(Map.of("name", column.name(), "type", column.type() == null ? "" : column.type()));
                 // Result keys can differ in case from the schema names, so look types up case-insensitively
-                typesByColumn.put(column.getName().toLowerCase(Locale.ROOT), column.getType());
+                typesByColumn.put(column.name().toLowerCase(Locale.ROOT), column.type());
             }
         }
 
         var rows = new ArrayList<Map<String, Object>>();
-        if (results != null && results.getResults() != null) {
-            for (var raw : DefenderUtils.toMaps(results.getResults())) {
+        if (results != null && results.results() != null) {
+            for (var result : results.results()) {
+                var raw = DefenderUtils.withoutNulls(result, false);
                 var row = new LinkedHashMap<String, Object>();
                 raw.forEach((key, value) -> row.put(key, convert(value, typesByColumn.get(key.toLowerCase(Locale.ROOT)))));
                 rows.add(row);
@@ -199,6 +200,14 @@ public class HuntingQuery extends AbstractDefender implements RunnableTask<Hunti
 
     private static Instant parseInstant(String value) {
         return OffsetDateTime.parse(value).toInstant();
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Results(List<Column> schema, List<Map<String, Object>> results) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Column(String name, String type) {
     }
 
     @Builder

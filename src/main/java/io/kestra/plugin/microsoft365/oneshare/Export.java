@@ -1,6 +1,7 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -100,7 +101,7 @@ public class Export extends AbstractOneShareTask implements RunnableTask<Export.
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        GraphClient client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rItemId = runContext.render(this.itemId).as(String.class).orElseThrow();
         ExportFormat rFormat = runContext.render(this.format).as(ExportFormat.class).orElseThrow();
@@ -119,10 +120,9 @@ public class Export extends AbstractOneShareTask implements RunnableTask<Export.
         try {
             // Get the exported file content stream
             try {
-                inputStream = client.drives().byDriveId(rDriveId).items().byDriveItemId(rItemId).content()
-                    .get(requestConfiguration -> {
-                        requestConfiguration.queryParameters.format = rFormat.name().toLowerCase();
-                    });
+                var request = client.request(HttpMethod.GET, "/drives/{}/items/{}/content{?%24format}", rDriveId, rItemId);
+                request.addQueryParameter("%24format", rFormat.name().toLowerCase());
+                inputStream = client.stream(request);
             } catch (ApiException e) {
                 if (e.getResponseStatusCode() == 404) {
                     throw new IllegalArgumentException(

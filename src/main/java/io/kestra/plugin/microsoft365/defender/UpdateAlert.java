@@ -1,6 +1,8 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Alert;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import java.util.LinkedHashMap;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
@@ -102,35 +104,32 @@ public class UpdateAlert extends AbstractDefender implements RunnableTask<Update
         var rAlertId = runContext.render(alertId).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("alertId is required"));
 
-        var patch = new Alert();
-        var changed = false;
+        var patch = new LinkedHashMap<String, Object>();
         var rStatus = runContext.render(status).as(AlertStatus.class).orElse(null);
         if (rStatus != null) {
-            patch.setStatus(rStatus.toGraph());
-            changed = true;
+            patch.put("status", rStatus.toGraph());
         }
         var rClassification = runContext.render(classification).as(Classification.class).orElse(null);
         if (rClassification != null) {
-            patch.setClassification(rClassification.toGraph());
-            changed = true;
+            patch.put("classification", rClassification.toGraph());
         }
         var rDetermination = runContext.render(determination).as(Determination.class).orElse(null);
         if (rDetermination != null) {
-            patch.setDetermination(rDetermination.toGraph());
-            changed = true;
+            patch.put("determination", rDetermination.toGraph());
         }
         var rAssignedTo = runContext.render(assignedTo).as(String.class).orElse(null);
         if (rAssignedTo != null) {
-            patch.setAssignedTo(rAssignedTo);
-            changed = true;
+            patch.put("assignedTo", rAssignedTo);
         }
-        if (!changed) {
+        if (patch.isEmpty()) {
             throw new IllegalArgumentException("Set at least one of status, classification, determination or assignedTo");
         }
 
-        Alert updated;
+        Map<String, Object> updated;
         try {
-            updated = graphClient(runContext).security().alertsV2().byAlertId(rAlertId).patch(patch);
+            var client = graphClient(runContext);
+            var request = client.request(HttpMethod.PATCH, "/security/alerts_v2/{}", rAlertId);
+            updated = client.send(GraphClient.withBody(request, patch), DefenderUtils.mapType());
         } catch (ApiException e) {
             throw DefenderUtils.graphError(e, "update alert '%s'".formatted(rAlertId));
         }

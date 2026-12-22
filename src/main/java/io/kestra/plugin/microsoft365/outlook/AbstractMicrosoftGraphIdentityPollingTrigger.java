@@ -2,7 +2,7 @@ package io.kestra.plugin.microsoft365.outlook;
 
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
@@ -59,7 +59,7 @@ public abstract class AbstractMicrosoftGraphIdentityPollingTrigger extends Abstr
     @ToString.Exclude
     protected ProxyConfiguration proxy;
 
-    protected GraphServiceClient createGraphClient(RunContext runContext) throws Exception {
+    protected GraphClient createGraphClient(RunContext runContext) throws Exception {
         var rProxy = ProxySupport.render(runContext, proxy);
         return ProxySupport.graphClient(credential(runContext, rProxy), rProxy);
     }

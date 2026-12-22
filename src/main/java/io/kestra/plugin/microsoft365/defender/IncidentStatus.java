@@ -1,20 +1,20 @@
 package io.kestra.plugin.microsoft365.defender;
 
 public enum IncidentStatus implements GraphEnum {
-    ACTIVE(com.microsoft.graph.models.security.IncidentStatus.Active),
-    IN_PROGRESS(com.microsoft.graph.models.security.IncidentStatus.InProgress),
-    RESOLVED(com.microsoft.graph.models.security.IncidentStatus.Resolved),
-    REDIRECTED(com.microsoft.graph.models.security.IncidentStatus.Redirected),
-    AWAITING_ACTION(com.microsoft.graph.models.security.IncidentStatus.AwaitingAction);
+    ACTIVE("active"),
+    IN_PROGRESS("inProgress"),
+    RESOLVED("resolved"),
+    REDIRECTED("redirected"),
+    AWAITING_ACTION("awaitingAction");
 
-    private final com.microsoft.graph.models.security.IncidentStatus graphValue;
+    private final String graphValue;
 
-    IncidentStatus(com.microsoft.graph.models.security.IncidentStatus graphValue) {
+    IncidentStatus(String graphValue) {
         this.graphValue = graphValue;
     }
 
     @Override
-    public com.microsoft.graph.models.security.IncidentStatus toGraph() {
+    public String toGraph() {
         return graphValue;
     }
 }

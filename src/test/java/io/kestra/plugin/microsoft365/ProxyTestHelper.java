@@ -1,9 +1,9 @@
 package io.kestra.plugin.microsoft365;
 
+import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import com.azure.core.credential.TokenCredential;
 import com.azure.core.credential.TokenRequestContext;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
@@ -51,15 +51,15 @@ public final class ProxyTestHelper {
      * Points the Graph client at a plain-http WireMock (the bearer token is only attached for the real Graph hosts, so
      * no token call is needed) and checks the call reached it through the authenticating proxy.
      */
-    public static void assertGraphCallsGoThroughProxy(GraphServiceClient client, AuthenticatingProxy proxy, WireMockExtension graph) {
+    public static void assertGraphCallsGoThroughProxy(GraphClient client, AuthenticatingProxy proxy, WireMockExtension graph) {
         graph.stubFor(get(urlPathEqualTo("/v1.0/me")).willReturn(aResponse()
             .withHeader("Content-Type", "application/json")
             .withBody("{\"id\":\"user-1\"}")));
-        client.getRequestAdapter().setBaseUrl(graph.baseUrl().replace("localhost", "127.0.0.1") + "/v1.0");
+        var url = graph.baseUrl().replace("localhost", "127.0.0.1") + "/v1.0/me";
 
-        var user = client.me().get();
+        var user = client.send(client.link(url), ChatMessage.class);
 
-        assertThat(user.getId(), is("user-1"));
+        assertThat(user.id(), is("user-1"));
         assertThat(proxy.rejectedCount(), is(1));
         assertThat(proxy.authenticatedRequests(), hasItem("GET http://127.0.0.1:" + graph.getPort() + "/v1.0/me"));
     }

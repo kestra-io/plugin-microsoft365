@@ -1,6 +1,7 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.property.Property;
@@ -57,14 +58,13 @@ public class Delete extends AbstractSharepointTask implements RunnableTask<Delet
     public Output run(RunContext runContext) throws Exception {
         Logger logger = runContext.logger();
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        GraphClient client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String rItemId = runContext.render(itemId).as(String.class).orElseThrow();
 
-        client.drives().byDriveId(driveId)
-            .items().byDriveItemId(rItemId)
-            .delete();
+        client.execute(client.request(HttpMethod.DELETE, "/drives/{}/items/{}", driveId, rItemId));
+
         logger.info("Successfully deleted item '{}'", rItemId);
 
         return Output.builder()

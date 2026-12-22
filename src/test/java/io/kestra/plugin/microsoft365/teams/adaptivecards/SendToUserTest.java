@@ -1,14 +1,19 @@
 package io.kestra.plugin.microsoft365.teams.adaptivecards;
 
-import com.microsoft.graph.chats.ChatsRequestBuilder;
-import com.microsoft.graph.chats.item.ChatItemRequestBuilder;
-import com.microsoft.graph.chats.item.messages.MessagesRequestBuilder;
-import com.microsoft.graph.models.AadUserConversationMember;
-import com.microsoft.graph.models.Chat;
-import com.microsoft.graph.models.ChatMessage;
-import com.microsoft.graph.models.ChatType;
-import com.microsoft.graph.models.ConversationMember;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import io.kestra.plugin.microsoft365.GraphRedirect;
+import io.kestra.plugin.microsoft365.ProxySupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.MockedStatic;
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
+import com.fasterxml.jackson.databind.JsonNode;
+import io.kestra.core.serializers.JacksonMapper;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
@@ -16,25 +21,28 @@ import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @KestraTest
 @Execution(ExecutionMode.SAME_THREAD)
 class SendToUserTest {
+
+    @RegisterExtension
+    static WireMockExtension graph = WireMockExtension.newInstance()
+        .options(wireMockConfig().dynamicPort())
+        .build();
+
+    private MockedStatic<ProxySupport> redirect;
+
+    @BeforeEach
+    void redirectGraph() {
+        redirect = GraphRedirect.to(graph.baseUrl());
+    }
+
+    @AfterEach
+    void restoreGraph() {
+        redirect.close();
+    }
 
     @Inject
     private RunContextFactory runContextFactory;
@@ -46,22 +54,7 @@ class SendToUserTest {
     void sendCardToUserByEmail() throws Exception {
         var runContext = runContextFactory.of();
 
-        var graphClient = mock(GraphServiceClient.class);
-        var chatsBuilder = mock(ChatsRequestBuilder.class);
-        var chatItemBuilder = mock(ChatItemRequestBuilder.class);
-        var messagesBuilder = mock(MessagesRequestBuilder.class);
-
-        var createdChat = new Chat();
-        createdChat.setId("19:chat-id@unq.gbl.spaces");
-
-        var createdMessage = new ChatMessage();
-        createdMessage.setId("msg-id");
-
-        when(graphClient.chats()).thenReturn(chatsBuilder);
-        when(chatsBuilder.post(any(Chat.class))).thenReturn(createdChat);
-        when(chatsBuilder.byChatId(anyString())).thenReturn(chatItemBuilder);
-        when(chatItemBuilder.messages()).thenReturn(messagesBuilder);
-        when(messagesBuilder.post(any(ChatMessage.class))).thenReturn(createdMessage);
+        stubChat();
 
         var task = SendToUser.builder()
             .tenantId(Property.ofValue("mock-tenant-id"))
@@ -71,24 +64,14 @@ class SendToUserTest {
             .userEmail(Property.ofValue("oncall@company.com"))
             .card(Property.ofValue(CARD_JSON))
             .build();
-        var taskSpy = Mockito.spy(task);
-        Mockito.doReturn(graphClient).when(taskSpy).graphClient(any());
+        var output = task.run(runContext);
 
-        var output = taskSpy.run(runContext);
-
-        var chatCaptor = ArgumentCaptor.forClass(Chat.class);
-        verify(chatsBuilder, times(1)).post(chatCaptor.capture());
-        var postedChat = chatCaptor.getValue();
-        assertThat(postedChat.getChatType(), is(ChatType.OneOnOne));
-        assertThat(postedChat.getMembers(), hasSize(2));
-        assertThat(odataBind(postedChat.getMembers().get(0)), is("https://graph.microsoft.com/v1.0/users('caller@company.com')"));
-        assertThat(odataBind(postedChat.getMembers().get(1)), is("https://graph.microsoft.com/v1.0/users('oncall@company.com')"));
-
-        verify(chatsBuilder, times(1)).byChatId("19:chat-id@unq.gbl.spaces");
-
-        var messageCaptor = ArgumentCaptor.forClass(ChatMessage.class);
-        verify(messagesBuilder, times(1)).post(messageCaptor.capture());
-        assertThat(messageCaptor.getValue().getAttachments(), hasSize(1));
+        var chat = postedChat();
+        assertThat(chat.get("chatType").asText(), is("oneOnOne"));
+        assertThat(chat.get("members").size(), is(2));
+        assertThat(odataBind(chat, 0), is("https://graph.microsoft.com/v1.0/users('caller@company.com')"));
+        assertThat(odataBind(chat, 1), is("https://graph.microsoft.com/v1.0/users('oncall@company.com')"));
+        graph.verify(postRequestedFor(urlEqualTo("/v1.0/chats/19%3Achat-id%40unq.gbl.spaces/messages")));
 
         assertThat(output, is(notNullValue()));
         assertThat(output.getChatId(), is("19:chat-id@unq.gbl.spaces"));
@@ -99,22 +82,7 @@ class SendToUserTest {
     void sendCardToUserByIdWithQuoteEscapesODataBind() throws Exception {
         var runContext = runContextFactory.of();
 
-        var graphClient = mock(GraphServiceClient.class);
-        var chatsBuilder = mock(ChatsRequestBuilder.class);
-        var chatItemBuilder = mock(ChatItemRequestBuilder.class);
-        var messagesBuilder = mock(MessagesRequestBuilder.class);
-
-        var createdChat = new Chat();
-        createdChat.setId("19:chat-id@unq.gbl.spaces");
-
-        var createdMessage = new ChatMessage();
-        createdMessage.setId("msg-id");
-
-        when(graphClient.chats()).thenReturn(chatsBuilder);
-        when(chatsBuilder.post(any(Chat.class))).thenReturn(createdChat);
-        when(chatsBuilder.byChatId(anyString())).thenReturn(chatItemBuilder);
-        when(chatItemBuilder.messages()).thenReturn(messagesBuilder);
-        when(messagesBuilder.post(any(ChatMessage.class))).thenReturn(createdMessage);
+        stubChat();
 
         var task = SendToUser.builder()
             .tenantId(Property.ofValue("mock-tenant-id"))
@@ -124,20 +92,25 @@ class SendToUserTest {
             .userId(Property.ofValue("target'id"))
             .card(Property.ofValue(CARD_JSON))
             .build();
-        var taskSpy = Mockito.spy(task);
-        Mockito.doReturn(graphClient).when(taskSpy).graphClient(any());
+        task.run(runContext);
 
-        taskSpy.run(runContext);
-
-        var chatCaptor = ArgumentCaptor.forClass(Chat.class);
-        verify(chatsBuilder, times(1)).post(chatCaptor.capture());
-        var postedChat = chatCaptor.getValue();
-        assertThat(odataBind(postedChat.getMembers().get(0)), is("https://graph.microsoft.com/v1.0/users('caller''id')"));
-        assertThat(odataBind(postedChat.getMembers().get(1)), is("https://graph.microsoft.com/v1.0/users('target''id')"));
+        var chat = postedChat();
+        assertThat(odataBind(chat, 0), is("https://graph.microsoft.com/v1.0/users('caller''id')"));
+        assertThat(odataBind(chat, 1), is("https://graph.microsoft.com/v1.0/users('target''id')"));
     }
 
-    private static String odataBind(ConversationMember member) {
-        return (String) ((AadUserConversationMember) member).getAdditionalData().get("user@odata.bind");
+    private static void stubChat() {
+        graph.stubFor(post(urlEqualTo("/v1.0/chats")).willReturn(okJson("{\"id\":\"19:chat-id@unq.gbl.spaces\"}")));
+        graph.stubFor(post(urlPathMatching("/v1.0/chats/.+/messages")).willReturn(okJson("{\"id\":\"msg-id\"}")));
+    }
+
+    private static JsonNode postedChat() throws Exception {
+        var request = graph.findAll(postRequestedFor(urlEqualTo("/v1.0/chats"))).getFirst();
+        return JacksonMapper.ofJson().readTree(request.getBodyAsString());
+    }
+
+    private static String odataBind(JsonNode chat, int member) {
+        return chat.get("members").get(member).get("user@odata.bind").asText();
     }
 
     @Test

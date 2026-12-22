@@ -1,13 +1,13 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.microsoft.graph.models.odataerrors.ODataError;
+import io.kestra.plugin.microsoft365.GraphApiException;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import com.microsoft.kiota.ApiException;
-import com.microsoft.kiota.serialization.KiotaJsonSerialization;
-import com.microsoft.kiota.serialization.Parsable;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
-import io.kestra.core.serializers.JacksonMapper;
 import reactor.core.publisher.Flux;
 
 import java.io.BufferedWriter;
@@ -26,31 +26,61 @@ import java.util.stream.Collectors;
 
 // Shared by the Defender tasks and the Defender trigger, which cannot share a base class
 final class DefenderUtils {
-    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
-
     private DefenderUtils() {
     }
 
     /** Converts a Graph SDK model into a map with the Graph JSON field names, for Pebble expressions and ION files. */
-    static Map<String, Object> toMap(Parsable parsable) throws IOException {
-        if (parsable == null) {
+    /** An alert or incident as task output: no null fields, no top-level {@code @odata.type}, dates in one format. */
+    static Map<String, Object> toMap(Map<String, Object> resource) {
+        if (resource == null) {
             return null;
         }
-        // serializeOnlyChangedValues = false: deserialized models have no "changed" values in their backing store
-        var json = KiotaJsonSerialization.serializeAsString(parsable, false);
-        var map = JacksonMapper.ofJson().readValue(json, MAP_TYPE);
+        var map = withoutNulls(resource, true);
         map.remove("@odata.type");
         return map;
     }
 
-    static List<Map<String, Object>> toMaps(Collection<? extends Parsable> parsables) throws IOException {
+    static List<Map<String, Object>> toMaps(Collection<Map<String, Object>> resources) {
         var maps = new ArrayList<Map<String, Object>>();
-        if (parsables != null) {
-            for (var parsable : parsables) {
-                maps.add(toMap(parsable));
+        if (resources != null) {
+            for (var resource : resources) {
+                maps.add(toMap(resource));
             }
         }
         return maps;
+    }
+
+    static Map<String, Object> withoutNulls(Map<?, ?> map, boolean formatDates) {
+        var result = new LinkedHashMap<String, Object>();
+        map.forEach((key, value) -> {
+            if (value != null) {
+                result.put((String) key, clean((String) key, value, formatDates));
+            }
+        });
+        return result;
+    }
+
+    private static Object clean(String key, Object value, boolean formatDates) {
+        return switch (value) {
+            case Map<?, ?> map -> withoutNulls(map, formatDates);
+            case List<?> list -> list.stream().map(item -> item == null ? null : clean(key, item, formatDates)).toList();
+            case String date when formatDates && key.endsWith("DateTime") -> formatDate(date);
+            default -> value;
+        };
+    }
+
+    // Graph pads fractions with zeros and may write UTC as +00:00; outputs keep the shortest form, ending in Z
+    private static String formatDate(String value) {
+        try {
+            return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(OffsetDateTime.parse(value));
+        } catch (DateTimeParseException e) {
+            return value;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static Class<Map<String, Object>> mapType() {
+        return (Class<Map<String, Object>>) (Class<?>) Map.class;
     }
 
     static String combineFilters(String... clauses) {
@@ -67,7 +97,7 @@ final class DefenderUtils {
     }
 
     static String eqClause(String field, GraphEnum value) {
-        return value == null ? null : "%s eq '%s'".formatted(field, value.toGraph().getValue());
+        return value == null ? null : "%s eq '%s'".formatted(field, value.toGraph());
     }
 
     static <P, T> List<T> collectPages(P firstPage,
@@ -129,10 +159,9 @@ final class DefenderUtils {
     }
 
     private static String errorMessage(ApiException e) {
-        if (e instanceof ODataError oDataError && oDataError.getError() != null) {
-            var code = oDataError.getError().getCode();
-            var msg = oDataError.getError().getMessage();
-            return code != null ? "%s: %s".formatted(code, msg) : msg;
+        if (e instanceof GraphApiException graphException) {
+            var code = graphException.getCode();
+            return code != null ? "%s: %s".formatted(code, e.getMessage()) : e.getMessage();
         }
         return e.getMessage();
     }

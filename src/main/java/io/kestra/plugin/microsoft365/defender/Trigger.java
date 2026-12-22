@@ -1,11 +1,9 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Alert;
-import com.microsoft.graph.models.security.AlertCollectionResponse;
-import com.microsoft.graph.models.security.Incident;
-import com.microsoft.graph.models.security.IncidentCollectionResponse;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
-import com.microsoft.kiota.serialization.Parsable;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -41,11 +39,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 
 @SuperBuilder
 @ToString
@@ -262,29 +258,12 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         try (var output = new BufferedOutputStream(new FileOutputStream(tempFile), FileSerde.BUFFER_SIZE)) {
             poll.output = output;
             // No $orderby is documented, so every page is read before the watermark moves
-            if (rResource == Resource.ALERTS) {
-                readPages(
-                    client.security().alertsV2().get(config -> config.queryParameters.filter = query),
-                    AlertCollectionResponse::getValue,
-                    AlertCollectionResponse::getOdataNextLink,
-                    next -> client.security().alertsV2().withUrl(next).get(),
-                    Alert::getId,
-                    Alert::getCreatedDateTime,
-                    Alert::getLastUpdateDateTime,
-                    poll
-                );
-            } else {
-                readPages(
-                    client.security().incidents().get(config -> config.queryParameters.filter = query),
-                    IncidentCollectionResponse::getValue,
-                    IncidentCollectionResponse::getOdataNextLink,
-                    next -> client.security().incidents().withUrl(next).get(),
-                    Incident::getId,
-                    Incident::getCreatedDateTime,
-                    Incident::getLastUpdateDateTime,
-                    poll
-                );
+            var resourcePath = rResource == Resource.ALERTS ? "/security/alerts_v2{?%24filter}" : "/security/incidents{?%24filter}";
+            var request = client.request(HttpMethod.GET, resourcePath);
+            if (query != null) {
+                request.addQueryParameter("%24filter", query);
             }
+            readPages(client, client.page(request, DefenderUtils.mapType()), poll);
         } catch (ApiException e) {
             Files.deleteIfExists(tempFile.toPath());
             if (DefenderUtils.isTransient(e)) {
@@ -315,25 +294,21 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
         return Optional.of(execution);
     }
 
-    private static <P, T extends Parsable> void readPages(P firstPage,
-                                                          Function<P, List<T>> values,
-                                                          Function<P, String> nextLink,
-                                                          Function<String, P> fetchNext,
-                                                          Function<T, String> id,
-                                                          Function<T, OffsetDateTime> createdDateTime,
-                                                          Function<T, OffsetDateTime> lastUpdateDateTime,
-                                                          Poll poll) throws IOException {
+    private static void readPages(GraphClient client, Page<Map<String, Object>> firstPage, Poll poll) throws IOException {
         var page = firstPage;
         while (page != null) {
-            var pageValues = values.apply(page);
-            if (pageValues != null) {
-                for (var item : pageValues) {
-                    poll.accept(item, id.apply(item), createdDateTime.apply(item), lastUpdateDateTime.apply(item));
+            if (page.value() != null) {
+                for (var item : page.value()) {
+                    poll.accept(item, (String) item.get("id"), dateTime(item, "createdDateTime"), dateTime(item, "lastUpdateDateTime"));
                 }
             }
-            var next = nextLink.apply(page);
-            page = next == null ? null : fetchNext.apply(next);
+            var next = page.nextLink();
+            page = next == null ? null : client.page(client.link(next), DefenderUtils.mapType());
         }
+    }
+
+    private static OffsetDateTime dateTime(Map<String, Object> item, String field) {
+        return item.get(field) instanceof String value ? OffsetDateTime.parse(value) : null;
     }
 
     private static void writeState(RunContext runContext, String key, Map<String, StatefulTriggerService.Entry> state,
@@ -359,7 +334,7 @@ public class Trigger extends AbstractMicrosoft365Trigger implements PollingTrigg
             this.watermark = watermark;
         }
 
-        void accept(Parsable item, String id, OffsetDateTime createdDateTime, OffsetDateTime lastUpdateDateTime) throws IOException {
+        void accept(Map<String, Object> item, String id, OffsetDateTime createdDateTime, OffsetDateTime lastUpdateDateTime) throws IOException {
             var polledDateTime = on == On.CREATE ? createdDateTime : lastUpdateDateTime;
             if (id == null || polledDateTime == null) {
                 return;

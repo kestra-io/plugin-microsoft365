@@ -1,14 +1,9 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.AlertComment;
-import com.microsoft.graph.models.security.Incident;
-import com.microsoft.graph.models.odataerrors.ODataError;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
-import com.microsoft.kiota.ApiException;
 import com.microsoft.kiota.HttpMethod;
-import com.microsoft.kiota.RequestInformation;
-import com.microsoft.kiota.serialization.Parsable;
-import com.microsoft.kiota.serialization.ParsableFactory;
+import io.kestra.plugin.microsoft365.GraphClient;
+import java.util.LinkedHashMap;
+import com.microsoft.kiota.ApiException;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -24,11 +19,6 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -148,44 +138,39 @@ public class UpdateIncident extends AbstractDefender implements RunnableTask<Upd
         var rIncidentId = runContext.render(incidentId).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("incidentId is required"));
 
-        var patch = new Incident();
-        var changed = false;
+        var patch = new LinkedHashMap<String, Object>();
         var rStatus = runContext.render(status).as(IncidentStatus.class).orElse(null);
         if (rStatus != null) {
-            patch.setStatus(rStatus.toGraph());
-            changed = true;
+            patch.put("status", rStatus.toGraph());
         }
         var rClassification = runContext.render(classification).as(Classification.class).orElse(null);
         if (rClassification != null) {
-            patch.setClassification(rClassification.toGraph());
-            changed = true;
+            patch.put("classification", rClassification.toGraph());
         }
         var rDetermination = runContext.render(determination).as(Determination.class).orElse(null);
         if (rDetermination != null) {
-            patch.setDetermination(rDetermination.toGraph());
-            changed = true;
+            patch.put("determination", rDetermination.toGraph());
         }
         var rAssignedTo = runContext.render(assignedTo).as(String.class).orElse(null);
         if (rAssignedTo != null) {
-            patch.setAssignedTo(rAssignedTo);
-            changed = true;
+            patch.put("assignedTo", rAssignedTo);
         }
         var rCustomTags = runContext.render(customTags).asList(String.class);
         if (customTags != null) {
-            patch.setCustomTags(rCustomTags);
-            changed = true;
+            patch.put("customTags", rCustomTags);
         }
         var rComment = runContext.render(comment).as(String.class).orElse(null);
+        var changed = !patch.isEmpty();
         if (!changed && rComment == null) {
             throw new IllegalArgumentException("Set at least one of status, classification, determination, assignedTo, customTags or comment");
         }
 
         var client = graphClient(runContext);
-        var incidentRequest = client.security().incidents().byIncidentId(rIncidentId);
-        Incident updated = null;
+        Map<String, Object> updated = null;
         if (changed) {
             try {
-                updated = incidentRequest.patch(patch);
+                var request = client.request(HttpMethod.PATCH, "/security/incidents/{}", rIncidentId);
+                updated = client.send(GraphClient.withBody(request, patch), DefenderUtils.mapType());
             } catch (ApiException e) {
                 throw DefenderUtils.graphError(e, "update incident '%s'".formatted(rIncidentId));
             }
@@ -204,7 +189,7 @@ public class UpdateIncident extends AbstractDefender implements RunnableTask<Upd
             runContext.logger().info("Added a comment to Defender incident '{}'", rIncidentId);
             // The comment is posted, so a failed read-back must not fail the task: a retry would post it twice
             try {
-                updated = incidentRequest.get();
+                updated = client.send(client.request(HttpMethod.GET, "/security/incidents/{}", rIncidentId), DefenderUtils.mapType());
             } catch (ApiException e) {
                 runContext.logger().warn("Added the comment to Defender incident '{}' but could not read the incident back: {}",
                     rIncidentId, DefenderUtils.graphError(e, "get incident '%s'".formatted(rIncidentId)).getMessage());
@@ -214,21 +199,10 @@ public class UpdateIncident extends AbstractDefender implements RunnableTask<Upd
         return Output.builder().incident(DefenderUtils.toMap(updated)).build();
     }
 
-    // The SDK has no builder for POST /security/incidents/{id}/comments that sends the single alertComment object the endpoint documents
-    private static void addComment(GraphServiceClient client, String incidentId, String comment) throws URISyntaxException {
-        var alertComment = new AlertComment();
-        alertComment.setComment(comment);
-
-        var request = new RequestInformation();
-        request.httpMethod = HttpMethod.POST;
-        request.setUri(new URI("%s/security/incidents/%s/comments".formatted(
-            client.getRequestAdapter().getBaseUrl(), URLEncoder.encode(incidentId, StandardCharsets.UTF_8))));
-        request.headers.tryAdd("Accept", "application/json");
-        request.setContentFromParsable(client.getRequestAdapter(), "application/json", alertComment);
-
-        var errorMapping = new HashMap<String, ParsableFactory<? extends Parsable>>();
-        errorMapping.put("XXX", ODataError::createFromDiscriminatorValue);
-        client.getRequestAdapter().sendCollection(request, errorMapping, AlertComment::createFromDiscriminatorValue);
+    // The endpoint takes a single alertComment object and answers with the whole comment collection, which is not needed
+    private static void addComment(GraphClient client, String incidentId, String comment) {
+        var request = client.request(HttpMethod.POST, "/security/incidents/{}/comments", incidentId);
+        client.execute(GraphClient.withBody(request, Map.of("comment", comment)));
     }
 
     @Builder

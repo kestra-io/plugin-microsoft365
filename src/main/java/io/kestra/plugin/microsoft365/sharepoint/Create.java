@@ -1,8 +1,9 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.Folder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import java.util.Map;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.property.Property;
@@ -112,7 +113,7 @@ public class Create extends AbstractSharepointTask implements RunnableTask<Creat
         ItemType rItemType = runContext.render(itemType).as(ItemType.class).orElse(ItemType.FILE);
 
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        GraphClient client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
         String siteId = connection.getSiteId(runContext);
 
@@ -125,37 +126,33 @@ public class Create extends AbstractSharepointTask implements RunnableTask<Creat
         }
 
         return Output.builder()
-            .itemId(createdItem.getId())
-            .itemName(createdItem.getName())
-            .webUrl(createdItem.getWebUrl())
+            .itemId(createdItem.id())
+            .itemName(createdItem.name())
+            .webUrl(createdItem.webUrl())
             .build();
     }
 
-    private DriveItem createFolder(GraphServiceClient client, String driveId, String parentId, String folderName, Logger logger) {
-        DriveItem newFolder = new DriveItem();
-        newFolder.setName(folderName);
-        newFolder.setFolder(new Folder());
+    private DriveItem createFolder(GraphClient client, String driveId, String parentId, String folderName, Logger logger) {
+        var request = client.request(HttpMethod.POST, "/drives/{}/items/{}/children", driveId, parentId);
+        var body = Map.of("@odata.type", "#microsoft.graph.driveItem", "name", folderName, "folder", Map.of());
+        var createdItem = client.send(GraphClient.withBody(request, body), DriveItem.class);
 
-        DriveItem createdItem = client.drives().byDriveId(driveId)
-            .items().byDriveItemId(parentId)
-            .children()
-            .post(newFolder);
         logger.info("Created folder '{}' in parent '{}'", folderName, parentId);
         
         return createdItem;
     }
 
-    private DriveItem createFile(GraphServiceClient client, String driveId, String parentId, String fileName, String content, Logger logger) {
+    private DriveItem createFile(GraphClient client, String driveId, String parentId, String fileName, String content, Logger logger) {
         // Create a file using simple upload
         // For small files, use PUT to /drives/{drive-id}/items/{parent-id}:/{filename}:/content
         byte[] contentBytes = (content != null) ? content.getBytes() : new byte[0];
 
         java.io.ByteArrayInputStream inputStream = new java.io.ByteArrayInputStream(contentBytes);
 
-        DriveItem createdItem = client.drives().byDriveId(driveId)
-            .items().byDriveItemId(parentId + ":/" + fileName + ":")
-            .content()
-            .put(inputStream);
+        var request = client.request(HttpMethod.PUT, "/drives/{}/items/{}/content", driveId, parentId + ":/" + fileName + ":");
+        request.setStreamContent(inputStream, "application/octet-stream");
+        var createdItem = client.send(request, DriveItem.class);
+
         logger.info("Created file '{}' in parent '{}'", fileName, parentId);
         
         return createdItem;
