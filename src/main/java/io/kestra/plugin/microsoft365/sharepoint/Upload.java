@@ -2,25 +2,26 @@ package io.kestra.plugin.microsoft365.sharepoint;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.graph.core.models.UploadResult;
+import com.microsoft.graph.core.models.UploadSession;
 import com.microsoft.graph.core.tasks.LargeFileUploadTask;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.UploadSession;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.plugin.microsoft365.GraphResumableUpload;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
-import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -205,7 +206,7 @@ public class Upload extends AbstractSharepointTask implements RunnableTask<Uploa
         }
 
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        var client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String itemPath = rParentId + ":/" + rTo + ":";
@@ -216,10 +217,9 @@ public class Upload extends AbstractSharepointTask implements RunnableTask<Uploa
             runContext.logger().debug("Uploading '{}' ({} bytes) with a Graph simple upload", rTo, fileSize);
 
             try (InputStream fileStream = runContext.storage().getFile(fromUri)) {
-                uploadedItem = client.drives().byDriveId(driveId)
-                    .items().byDriveItemId(itemPath)
-                    .content()
-                    .put(fileStream);
+                var request = client.request(HttpMethod.PUT, "/drives/{}/items/{}/content", driveId, itemPath);
+                request.setStreamContent(fileStream, "application/octet-stream");
+                uploadedItem = client.send(request, DriveItem.class);
             }
         } else {
             runContext.logger().debug("Uploading '{}' ({} bytes) with a Graph resumable upload session in {} bytes chunks", rTo, fileSize, rChunkSize);
@@ -237,14 +237,14 @@ public class Upload extends AbstractSharepointTask implements RunnableTask<Uploa
         }
 
         return Output.builder()
-            .itemId(uploadedItem.getId())
-            .name(uploadedItem.getName())
-            .webUrl(uploadedItem.getWebUrl())
-            .size(uploadedItem.getSize())
+            .itemId(uploadedItem.id())
+            .name(uploadedItem.name())
+            .webUrl(uploadedItem.webUrl())
+            .size(uploadedItem.size())
             .build();
     }
 
-    protected UploadSession createUploadSession(GraphServiceClient client, String driveId, String itemPath, ConflictBehavior conflictBehavior) {
+    protected UploadSession createUploadSession(GraphClient client, String driveId, String itemPath, ConflictBehavior conflictBehavior) {
         return GraphResumableUpload.createSession(client, driveId, itemPath, conflictBehavior.getValue());
     }
 

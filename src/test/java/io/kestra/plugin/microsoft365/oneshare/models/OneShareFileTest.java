@@ -1,52 +1,35 @@
 package io.kestra.plugin.microsoft365.oneshare.models;
 
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.File;
-import com.microsoft.graph.models.Folder;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 class OneShareFileTest {
     @Test
     void of() {
-        DriveItem driveItem = mock(DriveItem.class);
-        File file = mock(File.class);
-        OffsetDateTime now = OffsetDateTime.now();
+        var now = OffsetDateTime.now();
+        var file = new DriveItem("id", "name", 100L, null, now, now, "webUrl", new DriveItem.FileFacet("application/json"), null, null, null);
 
-        when(driveItem.getId()).thenReturn("id");
-        when(driveItem.getName()).thenReturn("name");
-        when(driveItem.getWebUrl()).thenReturn("webUrl");
-        when(driveItem.getSize()).thenReturn(100L);
-        when(driveItem.getCreatedDateTime()).thenReturn(now);
-        when(driveItem.getLastModifiedDateTime()).thenReturn(now);
-        when(driveItem.getFile()).thenReturn(file);
-        when(file.getMimeType()).thenReturn("application/json");
+        var oneShareFile = OneShareFile.of(file);
 
-        // Test file mapping
-        OneShareFile onesShareFile = OneShareFile.of(driveItem);
+        assertThat(oneShareFile.getId(), is("id"));
+        assertThat(oneShareFile.getName(), is("name"));
+        assertThat(oneShareFile.getWebUrl(), is("webUrl"));
+        assertThat(oneShareFile.getSize(), is(100L));
+        assertThat(oneShareFile.getMimeType(), is("application/json"));
+        assertThat(oneShareFile.isFolder(), is(false));
+        assertThat(oneShareFile.getCreatedDateTime(), is(now));
+        assertThat(oneShareFile.getLastModifiedDateTime(), is(now));
 
-        assertThat(onesShareFile.getId(), is("id"));
-        assertThat(onesShareFile.getName(), is("name"));
-        assertThat(onesShareFile.getWebUrl(), is("webUrl"));
-        assertThat(onesShareFile.getSize(), is(100L));
-        assertThat(onesShareFile.getMimeType(), is("application/json"));
-        assertThat(onesShareFile.isFolder(), is(false));
-        assertThat(onesShareFile.getCreatedDateTime(), is(now));
-        assertThat(onesShareFile.getLastModifiedDateTime(), is(now));
+        var folder = OneShareFile.of(new DriveItem("id", "name", 100L, null, now, now, "webUrl", null, Map.of(), null, null));
 
-        // Test folder mapping
-        when(driveItem.getFolder()).thenReturn(mock(Folder.class));
-        when(driveItem.getFile()).thenReturn(null);
-
-        onesShareFile = OneShareFile.of(driveItem);
-        assertThat(onesShareFile.isFolder(), is(true));
-        assertThat(onesShareFile.getMimeType(), is(nullValue()));
+        assertThat(folder.isFolder(), is(true));
+        assertThat(folder.getMimeType(), is(nullValue()));
     }
 }

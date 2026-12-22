@@ -4,9 +4,9 @@ import com.azure.core.credential.TokenCredential;
 import com.azure.identity.ClientCertificateCredentialBuilder;
 import com.azure.identity.ClientSecretCredentialBuilder;
 import com.azure.identity.DefaultAzureCredentialBuilder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.AbstractTrigger;
 import io.kestra.core.runners.RunContext;
@@ -21,8 +21,6 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -46,7 +44,7 @@ public abstract class AbstractMicrosoft365Trigger extends AbstractTrigger implem
     @ToString.Exclude
     protected ProxyConfiguration proxy;
 
-    protected GraphServiceClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
+    protected GraphClient graphClient(RunContext runContext) throws IllegalVariableEvaluationException {
         var rProxy = ProxySupport.render(runContext, this.proxy);
         return ProxySupport.graphClient(this.credentials(runContext, rProxy), rProxy);
     }

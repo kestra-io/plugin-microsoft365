@@ -1,11 +1,7 @@
 package io.kestra.plugin.microsoft365.teams.adaptivecards;
 
-import com.microsoft.graph.models.AadUserConversationMember;
-import com.microsoft.graph.models.Chat;
-import com.microsoft.graph.models.ChatMessage;
-import com.microsoft.graph.models.ChatType;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -13,6 +9,8 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.microsoft365.AbstractGraphDelegatedConnection;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -25,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
 import java.util.List;
+import java.util.Map;
 
 @SuperBuilder
 @ToString
@@ -204,17 +203,16 @@ public class SendToUser extends AbstractGraphDelegatedConnection implements Runn
                 "authenticated account");
         }
 
-        GraphServiceClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
 
         logger.info("Resolving 1:1 chat with user '{}'", rTargetUser);
 
-        Chat chat = new Chat();
-        chat.setChatType(ChatType.OneOnOne);
-        chat.setMembers(List.of(conversationMember(rCaller), conversationMember(rTargetUser)));
+        var chat = Map.of("chatType", "oneOnOne", "members", List.of(conversationMember(rCaller), conversationMember(rTargetUser)));
 
-        Chat createdChat;
+        ChatMessage createdChat;
         try {
-            createdChat = client.chats().post(chat);
+            var request = client.request(HttpMethod.POST, "/chats");
+            createdChat = client.send(GraphClient.withBody(request, chat), ChatMessage.class);
         } catch (ApiException e) {
             throw new IllegalStateException(
                 String.format("Failed to create or resolve chat with user '%s' (HTTP %d): %s. This often means the app registration " +
@@ -224,18 +222,19 @@ public class SendToUser extends AbstractGraphDelegatedConnection implements Runn
                     rTargetUser, e.getResponseStatusCode(), e.getMessage()), e);
         }
 
-        if (createdChat == null || createdChat.getId() == null) {
+        if (createdChat == null || createdChat.id() == null) {
             throw new IllegalStateException("Microsoft Graph API did not return a chat ID for user '" + rTargetUser + "'");
         }
 
-        String rChatId = createdChat.getId();
+        String rChatId = createdChat.id();
         logger.info("Sending Adaptive Card to chat '{}'", rChatId);
 
-        ChatMessage message = AdaptiveCardMessage.build(rCard);
+        var message = AdaptiveCardMessage.build(rCard);
 
         ChatMessage createdMessage;
         try {
-            createdMessage = client.chats().byChatId(rChatId).messages().post(message);
+            var request = client.request(HttpMethod.POST, "/chats/{}/messages", rChatId);
+            createdMessage = client.send(GraphClient.withBody(request, message), ChatMessage.class);
         } catch (ApiException e) {
             throw new IllegalStateException(
                 String.format("Failed to send Adaptive Card to chat '%s' (HTTP %d): %s",
@@ -246,21 +245,21 @@ public class SendToUser extends AbstractGraphDelegatedConnection implements Runn
             throw new IllegalStateException("Microsoft Graph API did not return the created message");
         }
 
-        logger.info("Adaptive Card sent successfully. Chat ID: {}, Message ID: {}", rChatId, createdMessage.getId());
+        logger.info("Adaptive Card sent successfully. Chat ID: {}, Message ID: {}", rChatId, createdMessage.id());
 
         return Output.builder()
             .chatId(rChatId)
-            .messageId(createdMessage.getId())
+            .messageId(createdMessage.id())
             .build();
     }
 
-    private static AadUserConversationMember conversationMember(String userId) {
-        AadUserConversationMember member = new AadUserConversationMember();
-        member.setOdataType("#microsoft.graph.aadUserConversationMember");
-        member.setRoles(List.of("owner"));
-        // "user@odata.bind" links the member to an existing user resource; the SDK model has no typed setter for it.
-        member.getAdditionalData().put("user@odata.bind", "https://graph.microsoft.com/v1.0/users('" + escapeODataStringLiteral(userId) + "')");
-        return member;
+    private static Map<String, Object> conversationMember(String userId) {
+        // "user@odata.bind" links the member to an existing user resource
+        return Map.of(
+            "@odata.type", "#microsoft.graph.aadUserConversationMember",
+            "roles", List.of("owner"),
+            "user@odata.bind", "https://graph.microsoft.com/v1.0/users('" + escapeODataStringLiteral(userId) + "')"
+        );
     }
 
     // OData string literals are single-quoted; a literal quote in the value must be doubled to stay inside the

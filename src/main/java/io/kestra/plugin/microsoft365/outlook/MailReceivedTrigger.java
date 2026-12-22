@@ -1,14 +1,15 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.models.Attachment;
-import com.microsoft.graph.models.Message;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.conditions.ConditionContext;
 import io.kestra.core.models.executions.Execution;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.*;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Attachment;
+import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -28,7 +29,6 @@ import java.util.stream.Stream;
 
 import static io.kestra.core.models.triggers.StatefulTriggerService.*;
 import static io.kestra.core.utils.Rethrow.throwFunction;
-import io.kestra.core.models.annotations.PluginProperty;
 
 
 @SuperBuilder
@@ -199,7 +199,7 @@ public class MailReceivedTrigger extends AbstractMicrosoftGraphIdentityPollingTr
         var runContext = conditionContext.getRunContext();
         var logger = runContext.logger();
 
-        GraphServiceClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         String rUser = userEmail != null ? runContext.render(userEmail).as(String.class).orElse(null) : null;
         if (rUser != null && !rUser.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
@@ -238,21 +238,21 @@ public class MailReceivedTrigger extends AbstractMicrosoftGraphIdentityPollingTr
         List<EmailMessage> toFire = messages.stream()
             .flatMap(throwFunction(message -> {
                 String messageUri = String.format("message://%s/%s/%s",
-                    rUser != null ? rUser : "me", rFolderId, message.getId());
+                    rUser != null ? rUser : "me", rFolderId, message.id());
 
-                String version = message.getReceivedDateTime() != null
-                    ? message.getReceivedDateTime().toString()
+                String version = message.receivedDateTime() != null
+                    ? message.receivedDateTime().toString()
                     : "v1";
 
-                Instant receivedAt = message.getReceivedDateTime() != null
-                    ? message.getReceivedDateTime().toInstant()
+                Instant receivedAt = message.receivedDateTime() != null
+                    ? message.receivedDateTime().toInstant()
                     : Instant.now();
 
                 var candidate = StatefulTriggerService.Entry.candidate(messageUri, version, receivedAt);
                 var update = computeAndUpdateState(state, candidate, runContext.render(getOn()).as(On.class).orElse(On.CREATE));
 
                 if (update.fire()) {
-                    logger.debug("New message detected: {}", message.getSubject());
+                    logger.debug("New message detected: {}", message.subject());
 
                     // Build email message object
                     EmailMessage emailMessage = buildEmailMessage(message, graphClient, rUser, rIncludeAttachments, runContext, logger);
@@ -281,65 +281,51 @@ public class MailReceivedTrigger extends AbstractMicrosoftGraphIdentityPollingTr
         return Optional.of(TriggerService.generateExecution(this, conditionContext, context, output));
     }
 
-    private EmailMessage buildEmailMessage(Message message, GraphServiceClient client, String user,
+    private EmailMessage buildEmailMessage(Message message, GraphClient client, String user,
                                            Boolean includeAttachments, io.kestra.core.runners.RunContext runContext,
                                            org.slf4j.Logger logger) throws Exception {
         EmailMessage.EmailMessageBuilder emailBuilder = EmailMessage.builder()
-            .id(message.getId())
-            .subject(message.getSubject())
-            .from(message.getFrom() != null && message.getFrom().getEmailAddress() != null ?
-                message.getFrom().getEmailAddress().getAddress() : null)
-            .fromName(message.getFrom() != null && message.getFrom().getEmailAddress() != null ?
-                message.getFrom().getEmailAddress().getName() : null)
-            .receivedDateTime(message.getReceivedDateTime() != null ? message.getReceivedDateTime().toZonedDateTime() : null)
-            .sentDateTime(message.getSentDateTime() != null ? message.getSentDateTime().toZonedDateTime() : null)
-            .hasAttachments(message.getHasAttachments())
-            .isRead(message.getIsRead())
-            .importance(message.getImportance() != null ? message.getImportance().toString() : null)
-            .bodyPreview(message.getBodyPreview())
-            .body(message.getBody() != null ? message.getBody().getContent() : null)
-            .bodyContentType(message.getBody() != null && message.getBody().getContentType() != null ?
-                message.getBody().getContentType().toString() : null);
+            .id(message.id())
+            .subject(message.subject())
+            .from(message.from() != null && message.from().emailAddress() != null ?
+                message.from().emailAddress().address() : null)
+            .fromName(message.from() != null && message.from().emailAddress() != null ?
+                message.from().emailAddress().name() : null)
+            .receivedDateTime(message.receivedDateTime() != null ? message.receivedDateTime().toZonedDateTime() : null)
+            .sentDateTime(message.sentDateTime() != null ? message.sentDateTime().toZonedDateTime() : null)
+            .hasAttachments(message.hasAttachments())
+            .isRead(message.isRead())
+            .importance(message.importanceName())
+            .bodyPreview(message.bodyPreview())
+            .body(message.body() != null ? message.body().content() : null)
+            .bodyContentType(message.body() != null ? message.body().contentTypeName() : null);
 
-        if (message.getToRecipients() != null) {
-            emailBuilder.toRecipients(message.getToRecipients().stream()
-                .map(r -> r.getEmailAddress() != null ? r.getEmailAddress().getAddress() : null)
+        if (message.toRecipients() != null) {
+            emailBuilder.toRecipients(message.toRecipients().stream()
+                .map(r -> r.emailAddress() != null ? r.emailAddress().address() : null)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList()));
         }
 
-        if (message.getCcRecipients() != null) {
-            emailBuilder.ccRecipients(message.getCcRecipients().stream()
-                .map(r -> r.getEmailAddress() != null ? r.getEmailAddress().getAddress() : null)
+        if (message.ccRecipients() != null) {
+            emailBuilder.ccRecipients(message.ccRecipients().stream()
+                .map(r -> r.emailAddress() != null ? r.emailAddress().address() : null)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList()));
         }
 
-        if (includeAttachments && Boolean.TRUE.equals(message.getHasAttachments())) {
-            List<Attachment> attachments;
-            if (user != null) {
-                var attResponse = client.users().byUserId(user)
-                    .messages().byMessageId(Objects.requireNonNull(message.getId()))
-                    .attachments().get();
-                attachments = attResponse != null && attResponse.getValue() != null ?
-                    attResponse.getValue() : new ArrayList<>();
-            } else {
-                var attResponse = client.me()
-                    .messages().byMessageId(Objects.requireNonNull(message.getId()))
-                    .attachments().get();
-                attachments = attResponse != null && attResponse.getValue() != null ?
-                    attResponse.getValue() : new ArrayList<>();
-            }
+        if (includeAttachments && Boolean.TRUE.equals(message.hasAttachments())) {
+            var attachments = GraphMailUtils.fetchAttachments(client, user, Objects.requireNonNull(message.id()));
 
             List<AttachmentData> attachmentData = new ArrayList<>();
             for (Attachment att : attachments) {
                 try {
                     URI storedUri = null;
 
-                    if (att.getOdataType() != null && att.getOdataType().contains("fileAttachment")) {
-                        byte[] content = getAttachmentContent(att, logger);
+                    if (att.odataType() != null && att.odataType().contains("fileAttachment")) {
+                        byte[] content = att.contentBytes();
                         if (content != null) {
-                            File tempFile = runContext.workingDir().createTempFile(att.getName()).toFile();
+                            File tempFile = runContext.workingDir().createTempFile(att.name()).toFile();
                             try (FileOutputStream fos = new FileOutputStream(tempFile)) {
                                 fos.write(content);
                             }
@@ -348,31 +334,21 @@ public class MailReceivedTrigger extends AbstractMicrosoftGraphIdentityPollingTr
                     }
 
                     attachmentData.add(AttachmentData.builder()
-                        .id(att.getId())
-                        .name(att.getName())
-                        .contentType(att.getContentType())
-                        .size(att.getSize())
-                        .isInline(att.getIsInline())
+                        .id(att.id())
+                        .name(att.name())
+                        .contentType(att.contentType())
+                        .size(att.size())
+                        .isInline(att.isInline())
                         .uri(storedUri)
                         .build());
                 } catch (Exception e) {
-                    logger.warn("Failed to download attachment {}: {}", att.getName(), e.getMessage());
+                    logger.warn("Failed to download attachment {}: {}", att.name(), e.getMessage());
                 }
             }
             emailBuilder.attachments(attachmentData);
         }
 
         return emailBuilder.build();
-    }
-
-    private byte[] getAttachmentContent(Attachment attachment, Logger logger) {
-        try {
-            var contentField = attachment.getClass().getMethod("getContentBytes");
-            return (byte[]) contentField.invoke(attachment);
-        } catch (Exception e) {
-            logger.warn("Could not extract attachment content", e);
-            return null;
-        }
     }
 
     @Override

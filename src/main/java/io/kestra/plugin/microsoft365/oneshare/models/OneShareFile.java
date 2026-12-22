@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.oneshare.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.microsoft.graph.models.DriveItem;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -25,14 +25,14 @@ public class OneShareFile {
         Objects.requireNonNull(driveItem, "driveItem cannot be null");
         
         return OneShareFile.builder()
-            .id(driveItem.getId())
-            .name(driveItem.getName())
-            .mimeType(driveItem.getFile() != null ? driveItem.getFile().getMimeType() : null)
-            .createdDateTime(driveItem.getCreatedDateTime())
-            .lastModifiedDateTime(driveItem.getLastModifiedDateTime())
-            .webUrl(driveItem.getWebUrl())
-            .size(driveItem.getSize())
-            .isFolder(driveItem.getFolder() != null)
+            .id(driveItem.id())
+            .name(driveItem.name())
+            .mimeType(driveItem.file() != null ? driveItem.file().mimeType() : null)
+            .createdDateTime(driveItem.createdDateTime())
+            .lastModifiedDateTime(driveItem.lastModifiedDateTime())
+            .webUrl(driveItem.webUrl())
+            .size(driveItem.size())
+            .isFolder(driveItem.folder() != null)
             .build();
     }
 }

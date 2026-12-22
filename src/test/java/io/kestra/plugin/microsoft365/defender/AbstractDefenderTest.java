@@ -1,10 +1,11 @@
 package io.kestra.plugin.microsoft365.defender;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.graph.core.requests.GraphClientFactory;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.microsoft365.GraphClient;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -15,7 +16,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 
-// Real Graph SDK client against WireMock (no token call), so tests check the actual requests and the parsing of the responses
+// Real Graph client against WireMock (no token call), so tests check the actual requests and the parsing of the responses
 abstract class AbstractDefenderTest {
     static final String GRAPH = "/v1.0";
 
@@ -27,10 +28,8 @@ abstract class AbstractDefenderTest {
     @Inject
     protected RunContextFactory runContextFactory;
 
-    static GraphServiceClient wireMockClient() {
-        var client = new GraphServiceClient(new AnonymousAuthenticationProvider());
-        client.getRequestAdapter().setBaseUrl("%s%s".formatted(wm.baseUrl(), GRAPH));
-        return client;
+    static GraphClient wireMockClient() {
+        return new GraphClient(new AnonymousAuthenticationProvider(), "%s%s".formatted(wm.baseUrl(), GRAPH), GraphClientFactory.create().build());
     }
 
     static <T extends AbstractDefender> T withWireMock(T task) throws Exception {

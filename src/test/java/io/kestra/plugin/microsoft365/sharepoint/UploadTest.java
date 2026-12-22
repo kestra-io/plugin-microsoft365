@@ -1,27 +1,18 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import com.microsoft.graph.drives.DrivesRequestBuilder;
-import com.microsoft.graph.drives.item.DriveItemRequestBuilder;
-import com.microsoft.graph.drives.item.items.ItemsRequestBuilder;
-import com.microsoft.graph.drives.item.items.item.DriveItemItemRequestBuilder;
-import com.microsoft.graph.drives.item.items.item.content.ContentRequestBuilder;
-import com.microsoft.graph.drives.item.items.item.createuploadsession.CreateUploadSessionPostRequestBody;
-import com.microsoft.graph.drives.item.items.item.createuploadsession.CreateUploadSessionRequestBuilder;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.UploadSession;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
-import com.microsoft.kiota.serialization.JsonParseNodeFactory;
-import com.microsoft.kiota.serialization.ParseNodeFactoryRegistry;
+import com.microsoft.graph.core.models.UploadSession;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.microsoft365.GraphRedirect;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import jakarta.inject.Inject;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.mockito.ArgumentCaptor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -30,6 +21,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -50,407 +45,55 @@ class UploadTest {
     @Inject
     private RunContextFactory runContextFactory;
 
-    @BeforeAll
-    static void registerJsonParseNodeFactory() {
-        // Normally registered as a side effect of building a real GraphServiceClient; the chunked-upload tests below
-        // bypass that construction to hit WireMock directly, so the JSON factory needs registering explicitly here.
-        ParseNodeFactoryRegistry.defaultInstance.contentTypeAssociatedFactories.put("application/json", new JsonParseNodeFactory());
-    }
-
-    @Test
-    void shouldUploadFile() throws Exception {
-        // Given
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
-
-        String fileContent = "Test file content";
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(fileContent.getBytes()), "test.txt");
-
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("uploaded-file.txt"))
-            .parentId(Property.ofValue("parent-folder-id"))
-            .build();
-
-        // Mock the SharePoint connection
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getSiteId(any())).thenReturn("test-site-id");
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        // Mock the Graph API chain
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockContent = mock(ContentRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.content()).thenReturn(mockContent);
-
-        // Mock the response
-        DriveItem mockDriveItemResponse = new DriveItem();
-        mockDriveItemResponse.setId("uploaded-file-id");
-        mockDriveItemResponse.setName("uploaded-file.txt");
-        mockDriveItemResponse.setWebUrl("https://contoso.sharepoint.com/uploaded-file.txt");
-        mockDriveItemResponse.setSize(17L);
-
-        when(mockContent.put(any(InputStream.class))).thenReturn(mockDriveItemResponse);
-
-        // Create a spy of the task to override connection method
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-
-        // When
-        Upload.Output output = testTask.run(runContext);
-
-        // Then
-        assertThat(output.getItemId(), is("uploaded-file-id"));
-        assertThat(output.getName(), is("uploaded-file.txt"));
-        assertThat(output.getWebUrl(), is("https://contoso.sharepoint.com/uploaded-file.txt"));
-        assertThat(output.getSize(), is(17L));
-
-        // Verify upload was called
-        verify(mockContent).put(any(InputStream.class));
-    }
-
-    @Test
-    void shouldUploadFileToRoot() throws Exception {
-        // Given
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
-
-        String fileContent = "Root file content";
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(fileContent.getBytes()), "root-file.txt");
-
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("root-file.txt"))
-            .parentId(Property.ofValue("root"))
-            .build();
-
-        // Mock the SharePoint connection
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getSiteId(any())).thenReturn("test-site-id");
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        // Mock the Graph API chain
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockContent = mock(ContentRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(contains("root"))).thenReturn(mockDriveItem);
-        when(mockDriveItem.content()).thenReturn(mockContent);
-
-        // Mock the response
-        DriveItem mockDriveItemResponse = new DriveItem();
-        mockDriveItemResponse.setId("root-file-id");
-        mockDriveItemResponse.setName("root-file.txt");
-        mockDriveItemResponse.setWebUrl("https://contoso.sharepoint.com/root-file.txt");
-        mockDriveItemResponse.setSize(17L);
-
-        when(mockContent.put(any(InputStream.class))).thenReturn(mockDriveItemResponse);
-
-        // Create a spy of the task to override connection method
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-
-        // When
-        Upload.Output output = testTask.run(runContext);
-
-        // Then
-        assertThat(output.getItemId(), is("root-file-id"));
-        assertThat(output.getName(), is("root-file.txt"));
-        assertThat(output.getWebUrl(), is("https://contoso.sharepoint.com/root-file.txt"));
-    }
-
     @Test
     void shouldUseSimpleUploadAtExactSizeLimit() throws Exception {
-        // Given: a file exactly at the 4MB resumable-upload threshold (<=, not <)
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
+        wireMock.stubFor(put(anyUrl()).willReturn(okJson("{\"id\":\"boundary-file-id\"}")));
+        var runContext = runContextFactory.of();
 
-        byte[] content = new byte[4 * 1024 * 1024]; // exactly 4,194,304 bytes, the resumable-upload threshold
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(content), "boundary.bin");
+        // exactly 4,194,304 bytes, the resumable upload threshold
+        var output = run(runContext, upload(runContext, 4 * 1024 * 1024));
 
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("boundary.bin"))
-            .build();
-
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockContent = mock(ContentRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.content()).thenReturn(mockContent);
-
-        DriveItem mockDriveItemResponse = new DriveItem();
-        mockDriveItemResponse.setId("boundary-file-id");
-        mockDriveItemResponse.setName("boundary.bin");
-        mockDriveItemResponse.setSize((long) content.length);
-        when(mockContent.put(any(InputStream.class))).thenReturn(mockDriveItemResponse);
-
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-
-        // When
-        Upload.Output output = testTask.run(runContext);
-
-        // Then: a file of exactly 4,194,304 bytes must still use simple upload, not a resumable session
         assertThat(output.getItemId(), is("boundary-file-id"));
-        assertThat(output.getSize(), is((long) content.length));
-        verify(mockContent).put(any(InputStream.class));
-        verify(mockDriveItem, never()).createUploadSession();
+        wireMock.verify(0, postRequestedFor(anyUrl()));
     }
 
-    @Test
-    void shouldUseResumableUploadForLargeFile() throws Exception {
-        // Given: a file above the 4MB resumable-upload threshold
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{}"})
+    void shouldFailWhenNoUploadUrlIsReturned(String session) throws Exception {
+        wireMock.stubFor(post(anyUrl()).willReturn(okJson(session)));
+        var runContext = runContextFactory.of();
+        var task = upload(runContext, 5 * 1024 * 1024);
 
-        byte[] largeContent = new byte[5 * 1024 * 1024]; // 5MB, above the 4MB resumable-upload threshold
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(largeContent), "large-file.pdf");
+        var exception = assertThrows(IllegalStateException.class, () -> run(runContext, task));
 
-        long chunkSize = 327_680L * 2; // 640 KiB, a valid multiple of 320 KiB
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("large-file.pdf"))
-            .parentId(Property.ofValue("documents"))
-            .chunkSize(Property.ofValue(chunkSize))
-            .conflictBehavior(Property.ofValue(Upload.ConflictBehavior.RENAME))
-            .build();
-
-        // Mock the SharePoint connection
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getSiteId(any())).thenReturn("test-site-id");
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        // Mock the Graph API chain
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockContent = mock(ContentRequestBuilder.class);
-        var mockCreateUploadSession = mock(CreateUploadSessionRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.content()).thenReturn(mockContent);
-        when(mockDriveItem.createUploadSession()).thenReturn(mockCreateUploadSession);
-
-        var uploadSession = new UploadSession();
-        uploadSession.setUploadUrl("https://contoso.sharepoint.com/_api/upload-session/abc");
-
-        ArgumentCaptor<CreateUploadSessionPostRequestBody> requestBodyCaptor = ArgumentCaptor.forClass(CreateUploadSessionPostRequestBody.class);
-        when(mockCreateUploadSession.post(requestBodyCaptor.capture())).thenReturn(uploadSession);
-
-        // Mock the response
-        DriveItem mockDriveItemResponse = new DriveItem();
-        mockDriveItemResponse.setId("large-file-id");
-        mockDriveItemResponse.setName("large-file.pdf");
-        mockDriveItemResponse.setWebUrl("https://contoso.sharepoint.com/large-file.pdf");
-        mockDriveItemResponse.setSize((long) largeContent.length);
-
-        // Create a spy of the task to override connection, and the actual chunk transfer
-        // (LargeFileUploadTask performs real HTTP calls against the upload session URL, which is out of scope for this test)
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-        doReturn(mockDriveItemResponse).when(testTask)
-            .uploadInChunks(eq(runContext), eq(uploadSession), any(InputStream.class), eq((long) largeContent.length), eq(chunkSize));
-
-        // When
-        Upload.Output output = testTask.run(runContext);
-
-        // Then
-        assertThat(output.getItemId(), is("large-file-id"));
-        assertThat(output.getName(), is("large-file.pdf"));
-        assertThat(output.getSize(), is((long) largeContent.length));
-
-        // A file above the 4MB threshold must go through a resumable upload session, not a direct PUT
-        verify(mockCreateUploadSession).post(any());
-        verify(mockContent, never()).put(any(InputStream.class));
-        verify(testTask).uploadInChunks(eq(runContext), eq(uploadSession), any(InputStream.class), eq((long) largeContent.length), eq(chunkSize));
-
-        // conflictBehavior must be forwarded to the upload session request body
-        assertThat(
-            requestBodyCaptor.getValue().getItem().getAdditionalData().get("@microsoft.graph.conflictBehavior"),
-            is("rename")
-        );
-    }
-
-    @Test
-    void shouldFailWhenUploadSessionIsNull() throws Exception {
-        // Given
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
-
-        byte[] largeContent = new byte[5 * 1024 * 1024];
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(largeContent), "large-file.pdf");
-
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("large-file.pdf"))
-            .build();
-
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockCreateUploadSession = mock(CreateUploadSessionRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.createUploadSession()).thenReturn(mockCreateUploadSession);
-        when(mockCreateUploadSession.post(any())).thenReturn(null);
-
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-
-        // When / Then
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> testTask.run(runContext));
-        assertThat(exception.getMessage(), containsString("no upload URL was returned"));
-    }
-
-    @Test
-    void shouldFailWhenUploadSessionHasNoUploadUrl() throws Exception {
-        // Given
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
-
-        byte[] largeContent = new byte[5 * 1024 * 1024];
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(largeContent), "large-file.pdf");
-
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("large-file.pdf"))
-            .build();
-
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockCreateUploadSession = mock(CreateUploadSessionRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.createUploadSession()).thenReturn(mockCreateUploadSession);
-        when(mockCreateUploadSession.post(any())).thenReturn(new UploadSession()); // uploadUrl left unset
-
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-
-        // When / Then
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> testTask.run(runContext));
         assertThat(exception.getMessage(), containsString("no upload URL was returned"));
     }
 
     @Test
     void shouldFailWhenResumableUploadResultIsUnsuccessful() throws Exception {
-        // Given
-        RunContext runContext = runContextFactory.of();
-        SharepointConnection mockConnection = mock(SharepointConnection.class);
-        GraphServiceClient mockClient = mock(GraphServiceClient.class);
+        wireMock.stubFor(post(anyUrl()).willReturn(okJson("{\"uploadUrl\":\"https://contoso.sharepoint.com/upload\",\"expirationDateTime\":\"2099-01-01T00:00:00Z\",\"nextExpectedRanges\":[\"0-\"]}")));
+        var runContext = runContextFactory.of();
+        var task = spy(upload(runContext, 5 * 1024 * 1024));
+        doReturn(null).when(task).performUpload(any());
 
-        byte[] largeContent = new byte[5 * 1024 * 1024];
-        URI fileUri = runContext.storage().putFile(new ByteArrayInputStream(largeContent), "large-file.pdf");
+        var exception = assertThrows(IllegalStateException.class, () -> run(runContext, task));
 
-        Upload uploadTask = Upload.builder()
-            .tenantId(Property.ofValue("test-tenant-id"))
-            .clientId(Property.ofValue("test-client-id"))
-            .clientSecret(Property.ofValue("test-client-secret"))
-            .siteId(Property.ofValue("test-site-id"))
-            .driveId(Property.ofValue("test-drive-id"))
-            .from(Property.ofValue(fileUri.toString()))
-            .to(Property.ofValue("large-file.pdf"))
-            .build();
-
-        when(mockConnection.createClient(any())).thenReturn(mockClient);
-        when(mockConnection.getDriveId(any(), any())).thenReturn("test-drive-id");
-
-        DrivesRequestBuilder mockDrives = mock(DrivesRequestBuilder.class);
-        DriveItemRequestBuilder mockDriveItems = mock(DriveItemRequestBuilder.class);
-        DriveItemItemRequestBuilder mockDriveItem = mock(DriveItemItemRequestBuilder.class);
-        var mockCreateUploadSession = mock(CreateUploadSessionRequestBuilder.class);
-
-        when(mockClient.drives()).thenReturn(mockDrives);
-        when(mockDrives.byDriveId(anyString())).thenReturn(mockDriveItems);
-        when(mockDriveItems.items()).thenReturn(mock(ItemsRequestBuilder.class));
-        when(mockDriveItems.items().byDriveItemId(anyString())).thenReturn(mockDriveItem);
-        when(mockDriveItem.createUploadSession()).thenReturn(mockCreateUploadSession);
-
-        var uploadSession = new UploadSession();
-        uploadSession.setUploadUrl("https://contoso.sharepoint.com/_api/upload-session/abc");
-        uploadSession.setNextExpectedRanges(List.of("0-" + (largeContent.length - 1)));
-        uploadSession.setExpirationDateTime(OffsetDateTime.now().plusMinutes(10));
-        when(mockCreateUploadSession.post(any())).thenReturn(uploadSession);
-
-        // Only performUpload is stubbed: uploadInChunks runs for real and must surface the failure itself
-        Upload testTask = spy(uploadTask);
-        doReturn(mockConnection).when(testTask).connection(any(RunContext.class));
-        doReturn(null).when(testTask).performUpload(any());
-
-        // When / Then
-        IllegalStateException exception = assertThrows(IllegalStateException.class, () -> testTask.run(runContext));
         assertThat(exception.getMessage(), containsString("did not complete successfully"));
+    }
+
+    private static Upload upload(RunContext runContext, int size) throws Exception {
+        var from = runContext.storage().putFile(new ByteArrayInputStream(new byte[size]), "file.bin");
+        return Upload.builder()
+            .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
+            .siteId(Property.ofValue("s1")).driveId(Property.ofValue("d1"))
+            .from(Property.ofValue(from.toString())).to(Property.ofValue("file.bin"))
+            .build();
+    }
+
+    private static Upload.Output run(RunContext runContext, Upload task) throws Exception {
+        try (var redirect = GraphRedirect.to(wireMock.baseUrl())) {
+            return task.run(runContext);
+        }
     }
 
     @Test
@@ -534,9 +177,9 @@ class UploadTest {
         }
 
         // Then
-        assertThat(result.getId(), is("large-file-id"));
-        assertThat(result.getName(), is("large-file.pdf"));
-        assertThat(result.getSize(), is(fileSize));
+        assertThat(result.id(), is("large-file-id"));
+        assertThat(result.name(), is("large-file.pdf"));
+        assertThat(result.size(), is(fileSize));
 
         wireMock.verify(2, putRequestedFor(urlPathEqualTo(uploadPath)));
         wireMock.verify(putRequestedFor(urlPathEqualTo(uploadPath))

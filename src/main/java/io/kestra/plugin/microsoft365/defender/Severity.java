@@ -1,21 +1,20 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.AlertSeverity;
 
 public enum Severity implements GraphEnum {
-    INFORMATIONAL(AlertSeverity.Informational),
-    LOW(AlertSeverity.Low),
-    MEDIUM(AlertSeverity.Medium),
-    HIGH(AlertSeverity.High);
+    INFORMATIONAL("informational"),
+    LOW("low"),
+    MEDIUM("medium"),
+    HIGH("high");
 
-    private final AlertSeverity graphValue;
+    private final String graphValue;
 
-    Severity(AlertSeverity graphValue) {
+    Severity(String graphValue) {
         this.graphValue = graphValue;
     }
 
     @Override
-    public AlertSeverity toGraph() {
+    public String toGraph() {
         return graphValue;
     }
 }

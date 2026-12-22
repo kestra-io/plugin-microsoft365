@@ -1,15 +1,15 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.File;
-import com.microsoft.graph.models.Folder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.plugin.microsoft365.oneshare.models.ItemType;
 import io.kestra.plugin.microsoft365.oneshare.models.OneShareFile;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,7 +23,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import io.kestra.core.models.annotations.PluginProperty;
+import java.util.Map;
 
 @SuperBuilder
 @ToString
@@ -110,7 +110,7 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rParentId = runContext.render(this.parentId).as(String.class).orElse("root");
         String rName = runContext.render(this.name).as(String.class).orElseThrow();
@@ -134,12 +134,8 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
             DriveItem result;
             if (rItemType == ItemType.FOLDER) {
                 // Create a folder using POST /children with folder facet
-                DriveItem driveItem = new DriveItem();
-                driveItem.setName(rName);
-                driveItem.setFolder(new Folder());
-                
                 try {
-                    result = client.drives().byDriveId(rDriveId).items().byDriveItemId(rParentId).children().post(driveItem);
+                    result = createChild(client, rDriveId, rParentId, rName, "folder");
                 } catch (ApiException e) {
                     if (e.getResponseStatusCode() == 404) {
                         throw new IllegalArgumentException(
@@ -165,7 +161,9 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
                     String itemPath = rParentId + ":/" + rName + ":";
                     
                     try {
-                        result = client.drives().byDriveId(rDriveId).items().byDriveItemId(itemPath).content().put(new ByteArrayInputStream(bytes));
+                        var request = client.request(HttpMethod.PUT, "/drives/{}/items/{}/content", rDriveId, itemPath);
+                        request.setStreamContent(new ByteArrayInputStream(bytes), "application/octet-stream");
+                        result = client.send(request, DriveItem.class);
                     } catch (ApiException e) {
                         if (e.getResponseStatusCode() == 404) {
                             throw new IllegalArgumentException(
@@ -186,12 +184,8 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
                     }
                 } else {
                     // For empty files, create using POST /children with file facet
-                    DriveItem driveItem = new DriveItem();
-                    driveItem.setName(rName);
-                    driveItem.setFile(new File());
-                    
                     try {
-                        result = client.drives().byDriveId(rDriveId).items().byDriveItemId(rParentId).children().post(driveItem);
+                        result = createChild(client, rDriveId, rParentId, rName, "file");
                     } catch (ApiException e) {
                         if (e.getResponseStatusCode() == 404) {
                             throw new IllegalArgumentException(
@@ -220,7 +214,7 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
             }
 
             runContext.logger().info("Successfully created {} '{}' with ID: {}", 
-                rItemType == ItemType.FOLDER ? "folder" : "file", rName, result.getId());
+                rItemType == ItemType.FOLDER ? "folder" : "file", rName, result.id());
 
             return Output.builder().file(OneShareFile.of(result)).build();
             
@@ -253,6 +247,12 @@ public class Create extends AbstractOneShareTask implements RunnableTask<Create.
                 String.format("Unexpected error while creating %s '%s' in drive '%s': %s", 
                     rItemType == ItemType.FOLDER ? "folder" : "file", rName, rDriveId, e.getMessage()), e);
         }
+    }
+
+    private static DriveItem createChild(GraphClient client, String driveId, String parentId, String name, String facet) {
+        var request = client.request(HttpMethod.POST, "/drives/{}/items/{}/children", driveId, parentId);
+        var body = Map.of("@odata.type", "#microsoft.graph.driveItem", "name", name, facet, Map.of());
+        return client.send(GraphClient.withBody(request, body), DriveItem.class);
     }
 
     @Builder

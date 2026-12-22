@@ -1,115 +1,67 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.models.FileAttachment;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
-import com.microsoft.graph.users.UsersRequestBuilder;
-import com.microsoft.graph.users.item.UserItemRequestBuilder;
-import com.microsoft.graph.users.item.sendmail.SendMailPostRequestBody;
-import com.microsoft.graph.users.item.sendmail.SendMailRequestBuilder;
+import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.microsoft365.GraphRedirect;
+import io.kestra.plugin.microsoft365.ProxySupport;
 import jakarta.inject.Inject;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.MockedConstruction;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.MockedStatic;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 
 @KestraTest
 class SendTest {
 
+    @RegisterExtension
+    static WireMockExtension graph = WireMockExtension.newInstance()
+        .options(wireMockConfig().dynamicPort())
+        .build();
+
+    private MockedStatic<ProxySupport> redirect;
+
+    @BeforeEach
+    void redirectGraph() {
+        redirect = GraphRedirect.to(graph.baseUrl());
+    }
+
+    @BeforeEach
+    void acceptMails() {
+        graph.stubFor(post(anyUrl()).willReturn(aResponse().withStatus(202)));
+    }
+
+    @AfterEach
+    void restoreGraph() {
+        redirect.close();
+    }
+
     @Inject
     private RunContextFactory runContextFactory;
-
-    // ---- Mock handles ----
-    private static MockedConstruction<GraphServiceClient> graphClientMock;
-    private static MockedConstruction<UsersRequestBuilder> usersRequestBuilderMock;
-    private static MockedConstruction<UserItemRequestBuilder> userItemRequestBuilderMock;
-    private static MockedConstruction<SendMailRequestBuilder> sendMailRequestBuilderMock;
 
     // ---- Mock constants ----
     private static final String MOCK_TENANT_ID = "mock-tenant-id";
     private static final String MOCK_CLIENT_ID = "mock-client-id";
     private static final String MOCK_CLIENT_SECRET = "mock-client-secret";
     private static final String MOCK_FROM_EMAIL = "sender@example.com";
-
-    @BeforeAll
-    static void setupMocks() {
-        // Mock SendMailRequestBuilder - the final call in the chain
-        sendMailRequestBuilderMock = Mockito.mockConstruction(SendMailRequestBuilder.class, (mock, context) -> {
-            doNothing().when(mock).post(any(SendMailPostRequestBody.class));
-        });
-
-        // Mock UserItemRequestBuilder - returns SendMailRequestBuilder
-        userItemRequestBuilderMock = Mockito.mockConstruction(UserItemRequestBuilder.class, (mock, context) -> {
-            SendMailRequestBuilder sendMailBuilder = Mockito.mock(SendMailRequestBuilder.class);
-            doNothing().when(sendMailBuilder).post(any(SendMailPostRequestBody.class));
-            when(mock.sendMail()).thenReturn(sendMailBuilder);
-        });
-
-        // Mock UsersRequestBuilder - returns UserItemRequestBuilder
-        usersRequestBuilderMock = Mockito.mockConstruction(UsersRequestBuilder.class, (mock, context) -> {
-            UserItemRequestBuilder userItemBuilder = Mockito.mock(UserItemRequestBuilder.class);
-            SendMailRequestBuilder sendMailBuilder = Mockito.mock(SendMailRequestBuilder.class);
-            doNothing().when(sendMailBuilder).post(any(SendMailPostRequestBody.class));
-            when(userItemBuilder.sendMail()).thenReturn(sendMailBuilder);
-            when(mock.byUserId(any(String.class))).thenReturn(userItemBuilder);
-        });
-
-        // Mock GraphServiceClient - the root of the chain
-        graphClientMock = Mockito.mockConstruction(GraphServiceClient.class, (mock, context) -> {
-            UsersRequestBuilder usersBuilder = Mockito.mock(UsersRequestBuilder.class);
-            UserItemRequestBuilder userItemBuilder = Mockito.mock(UserItemRequestBuilder.class);
-            SendMailRequestBuilder sendMailBuilder = Mockito.mock(SendMailRequestBuilder.class);
-
-            doNothing().when(sendMailBuilder).post(any(SendMailPostRequestBody.class));
-            when(userItemBuilder.sendMail()).thenReturn(sendMailBuilder);
-            when(usersBuilder.byUserId(any(String.class))).thenReturn(userItemBuilder);
-            when(mock.users()).thenReturn(usersBuilder);
-        });
-
-        System.out.println("✅ Mocked GraphServiceClient and its request builder chain");
-    }
-
-    @AfterAll
-    static void tearDownMocks() {
-        if (sendMailRequestBuilderMock != null) {
-            sendMailRequestBuilderMock.close();
-            System.out.println("🧹 Mock for SendMailRequestBuilder released");
-        }
-        if (userItemRequestBuilderMock != null) {
-            userItemRequestBuilderMock.close();
-            System.out.println("🧹 Mock for UserItemRequestBuilder released");
-        }
-        if (usersRequestBuilderMock != null) {
-            usersRequestBuilderMock.close();
-            System.out.println("🧹 Mock for UsersRequestBuilder released");
-        }
-        if (graphClientMock != null) {
-            graphClientMock.close();
-            System.out.println("🧹 Mock for GraphServiceClient released");
-        }
-    }
 
     @Test
     void sendSimpleEmail() throws Exception {
@@ -233,16 +185,6 @@ class SendTest {
     @Test
     void sendEmailWithAttachment() throws Exception {
         var runContext = runContextFactory.of();
-        var graphClient = mock(GraphServiceClient.class);
-        var usersBuilder = mock(UsersRequestBuilder.class);
-        var userItemBuilder = mock(UserItemRequestBuilder.class);
-        var sendMailBuilder = mock(SendMailRequestBuilder.class);
-
-        when(graphClient.users()).thenReturn(usersBuilder);
-        when(usersBuilder.byUserId(anyString())).thenReturn(userItemBuilder);
-        when(userItemBuilder.sendMail()).thenReturn(sendMailBuilder);
-        doNothing().when(sendMailBuilder).post(any(SendMailPostRequestBody.class));
-
         var attachmentContent = "col1,col2\nvalue1,value2\n";
         var attachmentUri = runContext.storage().putFile(
             new ByteArrayInputStream(attachmentContent.getBytes(StandardCharsets.UTF_8)),
@@ -266,24 +208,14 @@ class SendTest {
             .body(Property.ofValue("Please find attached report"))
             .attachments(Property.ofValue(attachments))
             .build();
-        var taskSpy = Mockito.spy(task);
-        Mockito.doReturn(graphClient).when(taskSpy).createGraphClient(any());
+        var output = task.run(runContext);
 
-        var output = taskSpy.run(runContext);
-
-        var postRequestCaptor = ArgumentCaptor.forClass(SendMailPostRequestBody.class);
-        verify(sendMailBuilder, times(1)).post(postRequestCaptor.capture());
-
-        var postRequest = postRequestCaptor.getValue();
-        assertThat(postRequest, is(notNullValue()));
-        assertThat(postRequest.getMessage(), is(notNullValue()));
-        assertThat(postRequest.getMessage().getAttachments(), hasSize(1));
-        assertThat(postRequest.getMessage().getAttachments().getFirst(), instanceOf(FileAttachment.class));
-
-        var attachment = (FileAttachment) postRequest.getMessage().getAttachments().getFirst();
-        assertThat(attachment.getName(), is("report.csv"));
-        assertThat(attachment.getContentType(), is("text/csv"));
-        assertThat(new String(attachment.getContentBytes(), StandardCharsets.UTF_8), is(attachmentContent));
+        graph.verify(postRequestedFor(urlEqualTo("/v1.0/users/sender%40example.com/sendMail"))
+            .withRequestBody(matchingJsonPath("$.Message.attachments[0]['@odata.type']", equalTo("#microsoft.graph.fileAttachment")))
+            .withRequestBody(matchingJsonPath("$.Message.attachments[0].name", equalTo("report.csv")))
+            .withRequestBody(matchingJsonPath("$.Message.attachments[0].contentType", equalTo("text/csv")))
+            .withRequestBody(matchingJsonPath("$.Message.attachments[0].contentBytes",
+                equalTo(Base64.getEncoder().encodeToString(attachmentContent.getBytes(StandardCharsets.UTF_8))))));
 
         assertThat(output, is(notNullValue()));
         assertThat(output.getSubject(), is("Report"));

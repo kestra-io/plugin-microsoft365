@@ -1,11 +1,13 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.odataerrors.ODataError;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.microsoft365.GraphApiException;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -74,15 +76,11 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(fileId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
         });
 
         log.info("Successfully verified file deletion");
@@ -121,16 +119,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify folder no longer exists
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(folderId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, folderId), DriveItem.class);
         });
     }
 
@@ -171,16 +165,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify folder and all contents are deleted
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(folderId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, folderId), DriveItem.class);
         });
     }
 
@@ -220,17 +210,13 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify all files are deleted
         for (String fileId : fileIds) {
-            assertThrows(ODataError.class, () -> {
-                graphClient.drives()
-                    .byDriveId(driveId)
-                    .items()
-                    .byDriveItemId(fileId)
-                    .get();
+            assertThrows(GraphApiException.class, () -> {
+                graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
             });
         }
     }
@@ -272,26 +258,18 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify file is deleted
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(fileId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
         });
 
         // Verify folder still exists
-        var folderStillExists = graphClient.drives()
-            .byDriveId(driveId)
-            .items()
-            .byDriveItemId(folder.getItemId())
-            .get();
+        var folderStillExists = graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, folder.getItemId()), DriveItem.class);
         assertThat(folderStillExists, notNullValue());
-        assertThat(folderStillExists.getId(), is(folder.getItemId()));
+        assertThat(folderStillExists.id(), is(folder.getItemId()));
     }
 
     @Test
@@ -346,16 +324,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify deletion
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(fileId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
         });
 
         log.info("Successfully deleted large file ({} MB)", fileSize / (1024 * 1024));
@@ -412,16 +386,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify deletion
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(fileId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
         });
     }
 
@@ -463,16 +433,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify entire structure is deleted
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(parentFolderId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, parentFolderId), DriveItem.class);
         });
     }
 
@@ -508,16 +474,12 @@ class DeleteIT {
             .siteId(Property.ofValue(System.getenv("SHAREPOINT_SITE_ID")))
             .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
             .build();
-        GraphServiceClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);
 
         // Verify deletion
-        assertThrows(ODataError.class, () -> {
-            graphClient.drives()
-                .byDriveId(driveId)
-                .items()
-                .byDriveItemId(fileId)
-                .get();
+        assertThrows(GraphApiException.class, () -> {
+            graphClient.send(graphClient.request(HttpMethod.GET, "/drives/{}/items/{}", driveId, fileId), DriveItem.class);
         });
     }
 

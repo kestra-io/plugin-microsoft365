@@ -2,15 +2,15 @@ package io.kestra.plugin.microsoft365.outlook;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.microsoft.graph.models.*;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
-import com.microsoft.graph.users.item.sendmail.SendMailPostRequestBody;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -19,9 +19,10 @@ import org.slf4j.Logger;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -204,7 +205,7 @@ public class Send extends AbstractMicrosoftGraphIdentityConnection implements Ru
     public Output run(RunContext runContext) throws Exception {
         Logger logger = runContext.logger();
 
-        GraphServiceClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         // Render properties
         List<String> rToRecipients = runContext.render(to).asList(String.class);
@@ -219,47 +220,35 @@ public class Send extends AbstractMicrosoftGraphIdentityConnection implements Ru
         logger.info("Sending email to {} recipients with subject: {}", rToRecipients.size(), rEmailSubject);
 
         // Create message
-        Message message = new Message();
-        message.setSubject(rEmailSubject);
+        var message = new LinkedHashMap<String, Object>();
+        message.put("@odata.type", "#microsoft.graph.message");
+        message.put("subject", rEmailSubject);
 
         // Set body
-        ItemBody itemBody = new ItemBody();
-        itemBody.setContentType(BodyType.valueOf(rContentType));
-        itemBody.setContent(rEmailBody);
-        message.setBody(itemBody);
+        var contentType = BodyType.valueOf(rContentType).name().toLowerCase(Locale.ROOT);
+        message.put("body", Map.of("contentType", contentType, "content", rEmailBody));
 
         // Set recipients
-        List<Recipient> toRecipientList = rToRecipients.stream()
-            .map(this::createRecipient)
-            .toList();
-        message.setToRecipients(toRecipientList);
+        message.put("toRecipients", rToRecipients.stream().map(Send::recipient).toList());
 
         if (rCcRecipients != null && !rCcRecipients.isEmpty()) {
-            List<Recipient> ccRecipientList = rCcRecipients.stream()
-                .map(this::createRecipient)
-                .toList();
-            message.setCcRecipients(ccRecipientList);
+            message.put("ccRecipients", rCcRecipients.stream().map(Send::recipient).toList());
         }
 
         if (rBccRecipients != null && !rBccRecipients.isEmpty()) {
-            List<Recipient> bccRecipientList = rBccRecipients.stream()
-                .map(this::createRecipient)
-                .toList();
-            message.setBccRecipients(bccRecipientList);
+            message.put("bccRecipients", rBccRecipients.stream().map(Send::recipient).toList());
         }
 
         var attachmentList = this.getAttachments(rAttachments);
         if (!attachmentList.isEmpty()) {
-            message.setAttachments(this.createMessageAttachments(attachmentList, runContext));
+            message.put("attachments", this.createMessageAttachments(attachmentList, runContext));
             logger.debug("Added {} attachment(s) to outgoing email", attachmentList.size());
         }
 
-        // Create send mail request body
-        SendMailPostRequestBody postRequest = new SendMailPostRequestBody();
-        postRequest.setMessage(message);
-
         // Send email
-        graphClient.users().byUserId(rFrom).sendMail().post(postRequest);
+        var request = graphClient.request(HttpMethod.POST, "/users/{}/sendMail", rFrom);
+        graphClient.execute(GraphClient.withBody(request, Map.of("Message", message, "SaveToSentItems", false)));
+
         logger.info("Email sent successfully from: {}", rFrom);
 
         return Output.builder()
@@ -271,16 +260,12 @@ public class Send extends AbstractMicrosoftGraphIdentityConnection implements Ru
             .build();
     }
 
-    private Recipient createRecipient(String email) {
-        Recipient recipient = new Recipient();
-        EmailAddress emailAddress = new EmailAddress();
-        emailAddress.setAddress(email);
-        recipient.setEmailAddress(emailAddress);
-        return recipient;
+    private static Map<String, Object> recipient(String email) {
+        return Map.of("emailAddress", Map.of("address", email));
     }
 
-    private List<Attachment> createMessageAttachments(List<AttachmentInput> attachments, RunContext runContext) throws Exception {
-        var graphAttachments = new ArrayList<Attachment>();
+    private List<Map<String, Object>> createMessageAttachments(List<AttachmentInput> attachments, RunContext runContext) throws Exception {
+        var graphAttachments = new ArrayList<Map<String, Object>>();
 
         for (var attachment : attachments) {
             var rUri = runContext.render(attachment.getUri()).as(String.class).orElseThrow();
@@ -292,12 +277,12 @@ public class Send extends AbstractMicrosoftGraphIdentityConnection implements Ru
                 content = inputStream.readAllBytes();
             }
 
-            var fileAttachment = new FileAttachment();
-            fileAttachment.setOdataType("#microsoft.graph.fileAttachment");
-            fileAttachment.setName(rName);
-            fileAttachment.setContentType(rContentType);
-            fileAttachment.setContentBytes(content);
-            graphAttachments.add(fileAttachment);
+            graphAttachments.add(Map.<String, Object>of(
+                "@odata.type", "#microsoft.graph.fileAttachment",
+                "name", rName,
+                "contentType", rContentType,
+                "contentBytes", content
+            ));
         }
 
         return graphAttachments;
@@ -424,5 +409,10 @@ public class Send extends AbstractMicrosoftGraphIdentityConnection implements Ru
             description = "Body content type (Html or Text)"
         )
         private final String bodyType;
+    }
+
+    private enum BodyType {
+        Text,
+        Html
     }
 }

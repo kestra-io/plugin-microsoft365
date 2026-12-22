@@ -1,0 +1,165 @@
+createFolder 400 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 400 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 400 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 400 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 400 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 400 IllegalArgumentException: Invalid export format. The file type of item 'i1' cannot be exported to PDF format. PDF supports: doc, docx, ppt, xlsx, etc. HTML supports: loop, fluid, wbtx only
+list 400 IllegalArgumentException: Invalid request. Item 'root' may not be a folder or the request is malformed
+simpleUpload 400 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 400 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 400 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 400 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 400). code400: Graph says no
+createFolder 401 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 401 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 401 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 401 IllegalStateException: Authentication failed. Please verify your credentials (tenantId, clientId, clientSecret)
+download 401 IllegalStateException: Authentication failed. Please verify your credentials (tenantId, clientId, clientSecret)
+export 401 IllegalStateException: Authentication failed. Please verify your credentials (tenantId, clientId, clientSecret)
+list 401 IllegalStateException: Authentication failed. Please verify your credentials (tenantId, clientId, clientSecret)
+simpleUpload 401 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 401 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 401 IllegalStateException: Authentication failed. Please verify your credentials (tenantId, clientId, clientSecret)
+getAlert 401 IllegalStateException: Authentication failed while trying to get alert 'a1' (HTTP 401). Check tenantId, clientId and the client secret or certificate. code401: Graph says no
+createFolder 403 IllegalStateException: Permission denied. Insufficient permissions to create folder in drive 'd1'
+createEmptyFile 403 IllegalStateException: Permission denied. Insufficient permissions to create file in drive 'd1'
+createFile 403 IllegalStateException: Permission denied. Insufficient permissions to create file in drive 'd1'
+delete 403 IllegalStateException: Permission denied. Insufficient permissions to delete item 'i1' from drive 'd1'
+download 403 IllegalStateException: Permission denied. Insufficient permissions to download item 'i1' from drive 'd1'
+export 403 IllegalStateException: Permission denied. Insufficient permissions to export item 'i1' from drive 'd1'
+list 403 IllegalStateException: Permission denied. Insufficient permissions to list files in drive 'd1'
+simpleUpload 403 IllegalStateException: Permission denied. Insufficient permissions to upload to drive 'd1'
+resumableUpload 403 IllegalStateException: Permission denied. Insufficient permissions to create upload session in drive 'd1'
+sharepointDownload 403 IllegalStateException: Permission denied. Insufficient permissions to download item 'i1' from drive 'd1'
+getAlert 403 IllegalStateException: Permission denied while trying to get alert 'a1' (HTTP 403). Check that the app registration was granted the required application permission (SecurityAlert.*, SecurityIncident.* or ThreatHunting.Read.All) with admin consent. code403: Graph says no
+createFolder 404 IllegalArgumentException: Parent folder 'root' not found in drive 'd1'. Please verify the parent ID exists.
+createEmptyFile 404 IllegalArgumentException: Parent folder 'root' not found in drive 'd1'. Please verify the parent ID exists.
+createFile 404 IllegalArgumentException: Parent folder 'root' not found in drive 'd1'. Please verify the parent ID exists.
+delete 404 IllegalArgumentException: Item 'i1' not found in drive 'd1'. It may have already been deleted or the ID is incorrect
+download 404 IllegalArgumentException: Item 'i1' not found in drive 'd1'. The file may not exist or the ID is incorrect
+export 404 IllegalArgumentException: Item 'i1' not found in drive 'd1'. The file may not exist or the ID is incorrect
+list 404 IllegalArgumentException: Folder 'root' not found in drive 'd1'. The folder may not exist or the ID is incorrect
+simpleUpload 404 IllegalArgumentException: Parent folder 'root' not found in drive 'd1'
+resumableUpload 404 IllegalArgumentException: Parent folder 'root' not found in drive 'd1'
+sharepointDownload 404 IllegalArgumentException: Item 'i1' not found in drive 'd1'. The file may not exist or the ID is incorrect
+getAlert 404 IllegalStateException: Not found while trying to get alert 'a1' (HTTP 404). code404: Graph says no
+createFolder 406 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 406 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 406 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 406 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 406 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 406 IllegalArgumentException: Unsupported export format 'PDF' for item 'i1'. Please check the file type and supported export formats
+list 406 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 406 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 406 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 406 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 406 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 406). code406: Graph says no
+createFolder 409 IllegalStateException: A folder named 'a.txt' already exists in the parent folder 'root'
+createEmptyFile 409 IllegalStateException: A file named 'a.txt' already exists in the parent folder 'root'
+createFile 409 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 409 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 409 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 409 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 409 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 409 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 409 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 409 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 409 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 409). code409: Graph says no
+createFolder 410 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 410 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 410 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 410 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 410 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 410 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 410 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 410 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 410 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 410 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 410 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 410). code410: Graph says no
+createFolder 413 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 413 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 413 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 413 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 413 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 413 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 413 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 413 IllegalStateException: File 'a.txt' is too large for simple upload. Consider increasing largeFileThreshold
+resumableUpload 413 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 413 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 413 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 413). code413: Graph says no
+createFolder 416 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 416 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 416 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 416 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 416 IllegalStateException: Invalid range request for item 'i1'. The requested byte range is not satisfiable
+export 416 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 416 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 416 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 416 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 416 IllegalStateException: Invalid range request for item 'i1'. The requested byte range is not satisfiable
+getAlert 416 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 416). code416: Graph says no
+createFolder 423 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 423 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 423 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 423 IllegalStateException: Item 'i1' is locked and cannot be deleted at this time
+download 423 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 423 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 423 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 423 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 423 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 423 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 423 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 423). code423: Graph says no
+createFolder 429 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 429 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 429 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 429 IllegalStateException: Rate limit exceeded. Too many requests to Microsoft Graph API. Please retry after some time
+download 429 IllegalStateException: Rate limit exceeded. Too many requests to Microsoft Graph API. Please retry after some time
+export 429 IllegalStateException: Rate limit exceeded. Too many requests to Microsoft Graph API. Please retry after some time
+list 429 IllegalStateException: Rate limit exceeded. Too many requests to Microsoft Graph API. Please retry after some time
+simpleUpload 429 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 429 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 429 IllegalStateException: Rate limit exceeded. Too many requests to Microsoft Graph API. Please retry after some time
+getAlert 429 IllegalStateException: Microsoft Graph throttled the request while trying to get alert 'a1' (HTTP 429, Retry-After: 1s). Add a `retry` policy to the task to retry automatically. code429: Graph says no
+createFolder 500 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 500 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 500 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 500 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 500 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 500 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 500 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 500 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 500 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 500 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 500 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 500). code500: Graph says no
+createFolder 503 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 503 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 503 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 503 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+download 503 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+export 503 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+list 503 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+simpleUpload 503 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 503 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 503 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+getAlert 503 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 503). code503: Graph says no
+createFolder 504 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 504 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 504 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create file 'a.txt' with content in drive 'd1': Graph says no
+delete 504 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+download 504 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+export 504 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+list 504 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+simpleUpload 504 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Simple upload failed for file 'a.txt': Graph says no
+resumableUpload 504 RuntimeException: Unexpected error while uploading file 'a.txt' to drive 'd1': Failed to create upload session for file 'a.txt': Graph says no
+sharepointDownload 504 IllegalStateException: Microsoft Graph API is temporarily unavailable. Please retry after some time
+getAlert 504 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 504). code504: Graph says no
+createFolder 507 RuntimeException: Unexpected error while creating folder 'a.txt' in drive 'd1': Failed to create folder 'a.txt' in drive 'd1': Graph says no
+createEmptyFile 507 RuntimeException: Unexpected error while creating file 'a.txt' in drive 'd1': Failed to create empty file 'a.txt' in drive 'd1': Graph says no
+createFile 507 IllegalStateException: Insufficient storage. Drive 'd1' does not have enough space
+delete 507 RuntimeException: Failed to delete item 'i1' from drive 'd1': Graph says no
+download 507 RuntimeException: Unexpected error while downloading item 'i1' from drive 'd1': Failed to download item 'i1' from drive 'd1': Graph says no
+export 507 RuntimeException: Unexpected error while exporting item 'i1' from drive 'd1' to format 'PDF': Failed to export item 'i1' from drive 'd1' to format 'PDF': Graph says no
+list 507 RuntimeException: Unexpected error while listing files in drive 'd1': Failed to list files in drive 'd1' from item 'root': Graph says no
+simpleUpload 507 IllegalStateException: Insufficient storage. Drive 'd1' does not have enough space
+resumableUpload 507 IllegalStateException: Insufficient storage. Drive 'd1' does not have enough space for file 'a.txt' (4 bytes)
+sharepointDownload 507 RuntimeException: Failed to download item 'i1' from drive 'd1': Graph says no
+getAlert 507 IllegalStateException: Microsoft Graph error while trying to get alert 'a1' (HTTP 507). code507: Graph says no

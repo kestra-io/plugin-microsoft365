@@ -1,21 +1,23 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.ItemReference;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.slf4j.Logger;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -80,29 +82,25 @@ public class Move extends AbstractSharepointTask implements RunnableTask<Move.Ou
         Logger logger = runContext.logger();
 
         SharepointConnection connection = this.connection(runContext);
-        GraphServiceClient client = connection.createClient(runContext);
+        var client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String rItemId = runContext.render(itemId).as(String.class).orElseThrow();
         String rDestinationParentId = runContext.render(destinationParentId).as(String.class).orElseThrow();
         String rNewName = runContext.render(newName).as(String.class).orElse(null);
 
-        DriveItem update = new DriveItem();
-
         // Move: PATCH driveItem with new parentReference
-        ItemReference parentRef = new ItemReference();
-        parentRef.setId(rDestinationParentId);
-        update.setParentReference(parentRef);
+        var update = new LinkedHashMap<String, Object>();
+        update.put("@odata.type", "#microsoft.graph.driveItem");
+        update.put("parentReference", Map.of("id", rDestinationParentId));
 
         // Optional rename
         if (rNewName != null && !rNewName.isBlank()) {
-            update.setName(rNewName);
+            update.put("name", rNewName);
         }
 
-        DriveItem moved = client
-            .drives().byDriveId(driveId)
-            .items().byDriveItemId(rItemId)
-            .patch(update);
+        var request = client.request(HttpMethod.PATCH, "/drives/{}/items/{}", driveId, rItemId);
+        var moved = client.send(GraphClient.withBody(request, update), DriveItem.class);
 
         logger.info(
             "Successfully moved item '{}' to parent '{}'{}",
@@ -112,10 +110,10 @@ public class Move extends AbstractSharepointTask implements RunnableTask<Move.Ou
         );
 
         return Output.builder()
-            .itemId(Objects.requireNonNull(moved).getId())
-            .itemName(moved.getName())
-            .parentId(moved.getParentReference() != null ? moved.getParentReference().getId() : rDestinationParentId)
-            .webUrl(moved.getWebUrl())
+            .itemId(Objects.requireNonNull(moved).id())
+            .itemName(moved.name())
+            .parentId(moved.parentReference() != null ? moved.parentReference().id() : rDestinationParentId)
+            .webUrl(moved.webUrl())
             .build();
     }
 

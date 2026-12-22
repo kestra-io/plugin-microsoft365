@@ -1,17 +1,18 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
-import com.microsoft.graph.models.Message;
-import com.microsoft.graph.models.MessageCollectionResponse;
-import io.kestra.plugin.microsoft365.outlook.domain.MessageSummary;
-import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Message;
+import io.kestra.plugin.microsoft365.graph.Page;
+import io.kestra.plugin.microsoft365.outlook.domain.MessageSummary;
+import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -26,7 +27,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -149,7 +149,7 @@ public class List extends AbstractMicrosoftGraphIdentityConnection implements Ru
         Logger logger = runContext.logger();
 
         // Create Graph service client from abstract connection
-        GraphServiceClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         // Render properties
         String rFolder = runContext.render(folderId).as(String.class).orElse("inbox");
@@ -165,13 +165,13 @@ public class List extends AbstractMicrosoftGraphIdentityConnection implements Ru
         logger.info("Listing messages from folder '{}' for user: {} (max: {})", rFolder, rUser != null ? rUser : "current user", rMaxResults);
 
         // Execute request using proper request configuration
-        MessageCollectionResponse messagesResponse = GraphMailUtils.fetchMessages(graphClient, rUser, rFolder, rFilterExpression, rMaxResults, logger);
+        Page<Message> messagesResponse = GraphMailUtils.fetchMessages(graphClient, rUser, rFolder, rFilterExpression, rMaxResults, logger);
 
         if (messagesResponse == null) {
             throw new IllegalStateException("Failed to retrieve messages from Microsoft Graph API");
         }
 
-        java.util.List<Message> messages = messagesResponse.getValue();
+        java.util.List<Message> messages = messagesResponse.value();
         if (messages == null) {
             messages = Collections.emptyList();
         }
@@ -182,19 +182,19 @@ public class List extends AbstractMicrosoftGraphIdentityConnection implements Ru
         java.util.List<MessageSummary> summaries = new ArrayList<>();
         for (Message message : messages) {
             var summary = MessageSummary.builder()
-                .id(message.getId())
-                .subject(message.getSubject())
-                .senderMail(message.getSender() != null && message.getSender().getEmailAddress() != null ?
-                    message.getSender().getEmailAddress().getAddress() : null)
-                .fromMail(message.getFrom() != null && message.getFrom().getEmailAddress() != null ?
-                    message.getFrom().getEmailAddress().getAddress() : null)
-                .receivedDateTime(message.getReceivedDateTime())
-                .sentDateTime(message.getSentDateTime())
-                .isRead(Boolean.TRUE.equals(message.getIsRead()))
-                .hasAttachments(Boolean.TRUE.equals(message.getHasAttachments()))
-                .bodyPreview(message.getBodyPreview())
-                .importance(message.getImportance() != null ? message.getImportance().toString() : null)
-                .conversationId(message.getConversationId())
+                .id(message.id())
+                .subject(message.subject())
+                .senderMail(message.sender() != null && message.sender().emailAddress() != null ?
+                    message.sender().emailAddress().address() : null)
+                .fromMail(message.from() != null && message.from().emailAddress() != null ?
+                    message.from().emailAddress().address() : null)
+                .receivedDateTime(message.receivedDateTime())
+                .sentDateTime(message.sentDateTime())
+                .isRead(Boolean.TRUE.equals(message.isRead()))
+                .hasAttachments(Boolean.TRUE.equals(message.hasAttachments()))
+                .bodyPreview(message.bodyPreview())
+                .importance(message.importanceName())
+                .conversationId(message.conversationId())
                 .build();
             summaries.add(summary);
         }
@@ -203,7 +203,7 @@ public class List extends AbstractMicrosoftGraphIdentityConnection implements Ru
         Output.OutputBuilder output = Output.builder()
             .count(summaries.size())
             .folderId(rFolder)
-            .hasNextPage(messagesResponse.getOdataNextLink() != null);
+            .hasNextPage(messagesResponse.nextLink() != null);
 
         switch (rFetchType) {
             case FETCH_ONE -> {

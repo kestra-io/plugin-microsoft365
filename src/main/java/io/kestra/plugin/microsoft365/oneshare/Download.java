@@ -1,14 +1,15 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.kiota.ApiException;
-
-import io.kestra.plugin.microsoft365.GraphDownloadErrors;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.GraphDownloadErrors;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -23,7 +24,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -88,7 +88,7 @@ public class Download extends AbstractOneShareTask implements RunnableTask<Downl
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphServiceClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rItemId = runContext.render(this.itemId).as(String.class).orElseThrow();
 
@@ -105,7 +105,7 @@ public class Download extends AbstractOneShareTask implements RunnableTask<Downl
             // Get the file content stream
             InputStream inputStream;
             try {
-                inputStream = client.drives().byDriveId(rDriveId).items().byDriveItemId(rItemId).content().get();
+                inputStream = client.stream(client.request(HttpMethod.GET, "/drives/{}/items/{}/content", rDriveId, rItemId));
             } catch (ApiException e) {
                 throw GraphDownloadErrors.of(e, rItemId, rDriveId);
             }

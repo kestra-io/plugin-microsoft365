@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.teams.adaptivecards;
 
-import com.microsoft.graph.models.ChatMessage;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -9,6 +9,8 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.microsoft365.AbstractGraphDelegatedConnection;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -202,16 +204,15 @@ public class Send extends AbstractGraphDelegatedConnection implements RunnableTa
         String rChannelId = runContext.render(this.channelId).as(String.class).orElseThrow(() -> new IllegalArgumentException("channelId is required"));
         String rCard = runContext.render(this.card).as(String.class).orElseThrow(() -> new IllegalArgumentException("card is required"));
 
-        ChatMessage message = AdaptiveCardMessage.build(rCard);
+        var message = AdaptiveCardMessage.build(rCard);
 
         logger.info("Sending Adaptive Card to team '{}', channel '{}'", rTeamId, rChannelId);
 
         ChatMessage created;
         try {
-            created = this.graphClient(runContext)
-                .teams().byTeamId(rTeamId)
-                .channels().byChannelId(rChannelId)
-                .messages().post(message);
+            var client = this.graphClient(runContext);
+            var request = client.request(HttpMethod.POST, "/teams/{}/channels/{}/messages", rTeamId, rChannelId);
+            created = client.send(GraphClient.withBody(request, message), ChatMessage.class);
         } catch (ApiException e) {
             throw new IllegalStateException(
                 String.format("Failed to send Adaptive Card to team '%s', channel '%s' (HTTP %d): %s. Verify the teamId/channelId and that the app has ChannelMessage.Send permission",
@@ -222,11 +223,11 @@ public class Send extends AbstractGraphDelegatedConnection implements RunnableTa
             throw new IllegalStateException("Microsoft Graph API did not return the created message");
         }
 
-        logger.info("Adaptive Card sent successfully. Message ID: {}", created.getId());
+        logger.info("Adaptive Card sent successfully. Message ID: {}", created.id());
 
         return Output.builder()
-            .messageId(created.getId())
-            .createdDateTime(created.getCreatedDateTime() != null ? created.getCreatedDateTime().toString() : null)
+            .messageId(created.id())
+            .createdDateTime(created.createdDateTime() != null ? created.createdDateTime().toString() : null)
             .build();
     }
 

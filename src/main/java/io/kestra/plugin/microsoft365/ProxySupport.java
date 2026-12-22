@@ -7,7 +7,6 @@ import com.azure.core.http.netty.NettyAsyncHttpClientBuilder;
 import com.azure.identity.CredentialBuilderBase;
 import com.microsoft.graph.core.authentication.AzureIdentityAuthenticationProvider;
 import com.microsoft.graph.core.requests.GraphClientFactory;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.runners.RunContext;
@@ -145,13 +144,10 @@ public final class ProxySupport {
         return builder;
     }
 
-    public static GraphServiceClient graphClient(TokenCredential credential, Optional<RenderedProxy> proxy, String... scopes) {
-        if (proxy.isEmpty()) {
-            return new GraphServiceClient(credential, scopes);
-        }
-
-        // Same provider GraphServiceClient(TokenCredential, String...) builds, so the bearer token stays restricted to the Graph hosts.
+    public static GraphClient graphClient(TokenCredential credential, Optional<RenderedProxy> proxy, String... scopes) {
+        // The provider only attaches the bearer token to the Graph hosts
         var authenticationProvider = new AzureIdentityAuthenticationProvider(credential, new String[0], scopes);
-        return new GraphServiceClient(authenticationProvider, okHttpClient(proxy.get()));
+        var httpClient = proxy.map(ProxySupport::okHttpClient).orElseGet(() -> GraphClientFactory.create().build());
+        return new GraphClient(authenticationProvider, httpClient);
     }
 }

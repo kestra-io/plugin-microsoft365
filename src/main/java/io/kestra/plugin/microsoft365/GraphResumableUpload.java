@@ -1,18 +1,20 @@
 package io.kestra.plugin.microsoft365;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.microsoft.graph.core.models.UploadResult;
+import com.microsoft.graph.core.models.UploadSession;
 import com.microsoft.graph.core.requests.BaseGraphRequestAdapter;
 import com.microsoft.graph.core.tasks.LargeFileUploadTask;
-import com.microsoft.graph.drives.item.items.item.createuploadsession.CreateUploadSessionPostRequestBody;
-import com.microsoft.graph.models.DriveItem;
-import com.microsoft.graph.models.DriveItemUploadableProperties;
-import com.microsoft.graph.models.UploadSession;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 
 import java.io.InputStream;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,6 +29,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * @see <a href="https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession">driveItem: createUploadSession</a>
  */
 public class GraphResumableUpload {
+    static {
+        GraphClient.registerSerializers();
+    }
 
     /**
      * Runs the chunked transfer of an already-built {@link LargeFileUploadTask}. Tasks supply their own so they can
@@ -47,17 +52,24 @@ public class GraphResumableUpload {
      * <a href="https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession#request-body">conflict behavior</a>
      * ({@code fail}, {@code replace} or {@code rename}).
      */
-    public static UploadSession createSession(GraphServiceClient client, String driveId, String itemPath, String conflictBehavior) {
-        var properties = new DriveItemUploadableProperties();
-        properties.getAdditionalData().put("@microsoft.graph.conflictBehavior", conflictBehavior);
+    public static UploadSession createSession(GraphClient client, String driveId, String itemPath, String conflictBehavior) {
+        var request = client.request(HttpMethod.POST, "/drives/{}/items/{}/createUploadSession", driveId, itemPath);
+        var body = Map.of("item", Map.of("@microsoft.graph.conflictBehavior", conflictBehavior));
+        var created = client.send(GraphClient.withBody(request, body), CreatedSession.class);
+        if (created == null || created.uploadUrl() == null) {
+            return null;
+        }
 
-        var requestBody = new CreateUploadSessionPostRequestBody();
-        requestBody.setItem(properties);
+        var session = new UploadSession();
+        session.setUploadUrl(created.uploadUrl());
+        // these setters reject null, so an absent field stays unset
+        Optional.ofNullable(created.expirationDateTime()).ifPresent(session::setExpirationDateTime);
+        Optional.ofNullable(created.nextExpectedRanges()).ifPresent(session::setNextExpectedRanges);
+        return session;
+    }
 
-        return client.drives().byDriveId(driveId)
-            .items().byDriveItemId(itemPath)
-            .createUploadSession()
-            .post(requestBody);
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record CreatedSession(String uploadUrl, OffsetDateTime expirationDateTime, List<String> nextExpectedRanges) {
     }
 
     /**
@@ -77,7 +89,7 @@ public class GraphResumableUpload {
             fileStream,
             fileSize,
             chunkSize,
-            DriveItem::createFromDiscriminatorValue
+            DriveItem::fromParseNode
         );
 
         // A kill() landing before the task exists would find killable empty, so re-check once it is set.

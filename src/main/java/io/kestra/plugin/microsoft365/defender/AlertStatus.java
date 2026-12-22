@@ -1,18 +1,18 @@
 package io.kestra.plugin.microsoft365.defender;
 
 public enum AlertStatus implements GraphEnum {
-    NEW(com.microsoft.graph.models.security.AlertStatus.New),
-    IN_PROGRESS(com.microsoft.graph.models.security.AlertStatus.InProgress),
-    RESOLVED(com.microsoft.graph.models.security.AlertStatus.Resolved);
+    NEW("new"),
+    IN_PROGRESS("inProgress"),
+    RESOLVED("resolved");
 
-    private final com.microsoft.graph.models.security.AlertStatus graphValue;
+    private final String graphValue;
 
-    AlertStatus(com.microsoft.graph.models.security.AlertStatus graphValue) {
+    AlertStatus(String graphValue) {
         this.graphValue = graphValue;
     }
 
     @Override
-    public com.microsoft.graph.models.security.AlertStatus toGraph() {
+    public String toGraph() {
         return graphValue;
     }
 }

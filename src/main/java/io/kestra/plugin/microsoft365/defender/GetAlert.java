@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.models.security.Alert;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -71,9 +71,10 @@ public class GetAlert extends AbstractDefender implements RunnableTask<GetAlert.
         var rAlertId = runContext.render(alertId).as(String.class)
             .orElseThrow(() -> new IllegalArgumentException("alertId is required"));
 
-        Alert alert;
+        Map<String, Object> alert;
         try {
-            alert = graphClient(runContext).security().alertsV2().byAlertId(rAlertId).get();
+            var client = graphClient(runContext);
+            alert = client.send(client.request(HttpMethod.GET, "/security/alerts_v2/{}", rAlertId), DefenderUtils.mapType());
         } catch (ApiException e) {
             throw DefenderUtils.graphError(e, "get alert '%s'".formatted(rAlertId));
         }

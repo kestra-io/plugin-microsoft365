@@ -3,10 +3,14 @@ package io.kestra.plugin.microsoft365.sharepoint;
 
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
-import com.microsoft.graph.serviceclient.GraphServiceClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.ProxySupport;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -14,8 +18,6 @@ import lombok.Getter;
 
 import java.util.Objects;
 import java.util.Optional;
-import io.kestra.core.models.annotations.PluginProperty;
-import io.kestra.plugin.microsoft365.ProxySupport;
 
 @Getter
 @Builder
@@ -64,7 +66,7 @@ public class SharepointConnection {
     @PluginProperty(group = "connection")
     private ProxyConfiguration proxy;
 
-    public GraphServiceClient createClient(RunContext runContext) throws Exception {
+    public GraphClient createClient(RunContext runContext) throws Exception {
         var rProxy = ProxySupport.render(runContext, proxy);
         var scopes = new String[] { "https://graph.microsoft.com/.default" };
 
@@ -86,13 +88,13 @@ public class SharepointConnection {
             .build();
     }
 
-    public String getDriveId(RunContext runContext, GraphServiceClient client) throws Exception {
+    public String getDriveId(RunContext runContext, GraphClient client) throws Exception {
         if (driveId != null){
             return runContext.render(driveId).as(String.class).orElseThrow();
         }
 
-        var drive = client.sites().bySiteId(getSiteId(runContext)).drives().get();
-        return Objects.requireNonNull(drive.getValue()).get(0).getId();
+        var drives = client.page(client.request(HttpMethod.GET, "/sites/{}/drives", getSiteId(runContext)), DriveItem.Drive.class);
+        return Objects.requireNonNull(drives.value()).getFirst().id();
     }
 
     public String getSiteId(RunContext runContext) throws Exception {

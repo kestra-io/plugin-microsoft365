@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.serviceclient.GraphServiceClient;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
@@ -9,7 +9,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 public class TestableTrigger extends Trigger {
     @Override
-    protected GraphServiceClient graphClient(RunContext runContext) {
+    protected GraphClient graphClient(RunContext runContext) {
         return AbstractDefenderTest.wireMockClient();
     }
 }
