@@ -1,15 +1,16 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
-import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
-import io.kestra.plugin.microsoft365.graph.Page;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import io.kestra.plugin.microsoft365.graph.Page;
 import io.kestra.plugin.microsoft365.oneshare.models.OneShareFile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
@@ -22,7 +23,6 @@ import lombok.experimental.SuperBuilder;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -82,7 +82,7 @@ public class List extends AbstractOneShareTask implements RunnableTask<List.Outp
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
         String rDriveId = runContext.render(this.driveId).as(String.class).orElseThrow();
         String rItemId = runContext.render(this.itemId).as(String.class).orElse(null);
 

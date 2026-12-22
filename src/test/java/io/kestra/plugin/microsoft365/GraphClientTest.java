@@ -15,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class GraphClientTest {
     @RegisterExtension
     static WireMockExtension wm = WireMockExtension.newInstance()
+        .options(wireMockConfig().dynamicPort())
+        .build();
+
+    @RegisterExtension
+    static WireMockExtension storageHost = WireMockExtension.newInstance()
         .options(wireMockConfig().dynamicPort())
         .build();
 
@@ -57,6 +63,22 @@ class GraphClientTest {
         var request = client.link("https://graph.microsoft.com/v1.0/me");
         new AzureIdentityAuthenticationProvider(credential, new String[0]).authenticateRequest(request, null);
         assertThat(request.headers.get("Authorization").iterator().next(), is("Bearer secret-token"));
+    }
+
+    @Test
+    void redirectedDownloadDropsTheBearerToken() throws Exception {
+        wm.stubFor(get(urlEqualTo("/v1.0/content")).willReturn(temporaryRedirect(storageHost.baseUrl() + "/blob")));
+        storageHost.stubFor(get(urlEqualTo("/blob")).willReturn(ok("content")));
+        var client = client();
+        var request = client.request(HttpMethod.GET, "/content");
+        request.headers.add("Authorization", "Bearer secret-token");
+
+        try (var stream = client.stream(request)) {
+            assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8), is("content"));
+        }
+
+        wm.verify(getRequestedFor(urlEqualTo("/v1.0/content")).withHeader("Authorization", equalTo("Bearer secret-token")));
+        storageHost.verify(getRequestedFor(urlEqualTo("/blob")).withoutHeader("Authorization"));
     }
 
     @Test
@@ -106,10 +128,12 @@ class GraphClientTest {
     void emptyResponsesHaveNoBodyToParse() {
         wm.stubFor(get(anyUrl()).willReturn(noContent()));
         wm.stubFor(post(anyUrl()).willReturn(aResponse().withStatus(202)));
+        wm.stubFor(patch(anyUrl()).willReturn(ok()));
         var client = client();
 
         assertThat(client.send(client.request(HttpMethod.GET, "/me"), ChatMessage.class), nullValue());
         assertThat(client.stream(client.request(HttpMethod.GET, "/me")), nullValue());
+        assertThat(client.send(client.request(HttpMethod.PATCH, "/me"), ChatMessage.class), nullValue());
         client.execute(GraphClient.withBody(client.request(HttpMethod.POST, "/me/sendMail"), Map.of()));
     }
 }

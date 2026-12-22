@@ -1,17 +1,18 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.Message;
-import io.kestra.plugin.microsoft365.graph.Page;
-import io.kestra.plugin.microsoft365.outlook.domain.MessageSummary;
-import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Message;
+import io.kestra.plugin.microsoft365.graph.Page;
+import io.kestra.plugin.microsoft365.outlook.domain.MessageSummary;
+import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -26,7 +27,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -149,7 +149,7 @@ public class List extends AbstractMicrosoftGraphIdentityConnection implements Ru
         Logger logger = runContext.logger();
 
         // Create Graph service client from abstract connection
-        GraphClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         // Render properties
         String rFolder = runContext.render(folderId).as(String.class).orElse("inbox");

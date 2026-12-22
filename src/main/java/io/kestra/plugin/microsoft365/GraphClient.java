@@ -99,8 +99,9 @@ public class GraphClient {
 
     private <T> T read(RequestInformation request, JavaType type) {
         try (var response = execute(request, "application/json")) {
-            var body = response.body() == null ? new byte[0] : response.body().bytes();
-            return body.length == 0 ? null : MAPPER.readValue(body, type);
+            var body = response.body();
+            // Parsed from the stream: attachment pages are large. The length header can be absent, so peek for content
+            return body == null || body.source().exhausted() ? null : MAPPER.readValue(body.byteStream(), type);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

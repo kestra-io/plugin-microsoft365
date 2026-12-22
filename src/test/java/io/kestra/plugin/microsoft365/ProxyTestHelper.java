@@ -1,12 +1,12 @@
 package io.kestra.plugin.microsoft365;
 
-import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import com.azure.core.credential.TokenCredential;
 import com.azure.core.credential.TokenRequestContext;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;

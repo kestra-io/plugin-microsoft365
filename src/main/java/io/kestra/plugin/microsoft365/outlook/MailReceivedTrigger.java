@@ -1,14 +1,15 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.Attachment;
-import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.conditions.ConditionContext;
 import io.kestra.core.models.executions.Execution;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.*;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Attachment;
+import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -28,7 +29,6 @@ import java.util.stream.Stream;
 
 import static io.kestra.core.models.triggers.StatefulTriggerService.*;
 import static io.kestra.core.utils.Rethrow.throwFunction;
-import io.kestra.core.models.annotations.PluginProperty;
 
 
 @SuperBuilder
@@ -199,7 +199,7 @@ public class MailReceivedTrigger extends AbstractMicrosoftGraphIdentityPollingTr
         var runContext = conditionContext.getRunContext();
         var logger = runContext.logger();
 
-        GraphClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         String rUser = userEmail != null ? runContext.render(userEmail).as(String.class).orElse(null) : null;
         if (rUser != null && !rUser.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {

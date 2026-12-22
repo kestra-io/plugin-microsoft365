@@ -1,12 +1,10 @@
 package io.kestra.plugin.microsoft365.oneshare;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.graph.core.models.IProgressCallback;
 import com.microsoft.graph.core.models.UploadSession;
-import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -14,7 +12,9 @@ import io.kestra.core.models.executions.metrics.Counter;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.plugin.microsoft365.GraphResumableUpload;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.plugin.microsoft365.oneshare.models.OneShareFile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -226,7 +226,7 @@ public class Upload extends AbstractOneShareTask implements RunnableTask<Upload.
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        GraphClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
         Logger logger = runContext.logger();
 
         // Render all properties

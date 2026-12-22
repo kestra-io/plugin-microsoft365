@@ -13,6 +13,7 @@ import io.kestra.plugin.microsoft365.oneshare.models.ItemType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -216,7 +217,7 @@ class DriveCharacterizationTest extends GraphCharacterizationBase {
         trigger.evaluate(context.getKey(), context.getValue());
 
         @SuppressWarnings("unchecked")
-        var files = (List<java.util.Map<String, Object>>) fired.getTrigger().getVariables().get("files");
+        var files = (List<Map<String, Object>>) fired.getTrigger().getVariables().get("files");
         assertOutput(files.stream().map(GraphCharacterizationBase::utcDates).toList(),
             "[%s]".formatted(ONE_SHARE_FILE.replace(".1234567Z", ".123456700Z")));
         assertRequests(

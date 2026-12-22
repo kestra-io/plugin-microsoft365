@@ -2,20 +2,19 @@ package io.kestra.plugin.microsoft365.outlook;
 
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
-import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.ProxySupport;
 import io.swagger.v3.oas.annotations.media.Schema;
-
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Optional;
-import io.kestra.core.models.annotations.PluginProperty;
-import io.kestra.plugin.microsoft365.ProxySupport;
 
 @SuperBuilder
 @ToString

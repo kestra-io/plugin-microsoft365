@@ -9,6 +9,7 @@ import io.kestra.plugin.microsoft365.oneshare.Create;
 import io.kestra.plugin.microsoft365.oneshare.Delete;
 import io.kestra.plugin.microsoft365.oneshare.Download;
 import io.kestra.plugin.microsoft365.oneshare.Export;
+import io.kestra.plugin.microsoft365.oneshare.List;
 import io.kestra.plugin.microsoft365.oneshare.Upload;
 import io.kestra.plugin.microsoft365.oneshare.models.ItemType;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class ErrorCharacterizationTest extends GraphCharacterizationBase {
             .driveId(value("d1")).itemId(value("i1")).build());
         tasks.put("export", () -> Export.builder().id(IdUtils.create()).type("t").tenantId(value("t")).clientId(value("c")).clientSecret(value("s"))
             .driveId(value("d1")).itemId(value("i1")).format(Property.ofValue(Export.ExportFormat.PDF)).build());
-        tasks.put("list", () -> io.kestra.plugin.microsoft365.oneshare.List.builder().id(IdUtils.create()).type("t")
+        tasks.put("list", () -> List.builder().id(IdUtils.create()).type("t")
             .tenantId(value("t")).clientId(value("c")).clientSecret(value("s")).driveId(value("d1")).build());
         tasks.put("simpleUpload", () -> upload(from, 1000L));
         tasks.put("resumableUpload", () -> upload(from, 1L));

@@ -1,10 +1,7 @@
 package io.kestra.plugin.microsoft365.teams.adaptivecards;
 
-import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.ChatMessage;
-import java.util.Map;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -12,6 +9,8 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 import io.kestra.plugin.microsoft365.AbstractGraphDelegatedConnection;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.ChatMessage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -24,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 
 import java.util.List;
+import java.util.Map;
 
 @SuperBuilder
 @ToString
@@ -203,7 +203,7 @@ public class SendToUser extends AbstractGraphDelegatedConnection implements Runn
                 "authenticated account");
         }
 
-        GraphClient client = this.graphClient(runContext);
+        var client = this.graphClient(runContext);
 
         logger.info("Resolving 1:1 chat with user '{}'", rTargetUser);
 

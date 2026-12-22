@@ -1,6 +1,5 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import io.kestra.plugin.microsoft365.GraphClient;
 import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
@@ -8,6 +7,7 @@ import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.serializers.FileSerde;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.plugin.microsoft365.sharepoint.models.Item;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
@@ -380,7 +380,7 @@ class ListIT {
                 .driveId(Property.ofValue(System.getenv("SHAREPOINT_DRIVE_ID")))
                 .build();
 
-            GraphClient graphClient = connection.createClient(runContext);
+            var graphClient = connection.createClient(runContext);
             String driveId = connection.getDriveId(runContext, graphClient);
 
             for (String itemId : itemIds) {

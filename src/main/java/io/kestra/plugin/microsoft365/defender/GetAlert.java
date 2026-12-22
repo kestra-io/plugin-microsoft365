@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.kiota.HttpMethod;
 import com.microsoft.kiota.ApiException;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;

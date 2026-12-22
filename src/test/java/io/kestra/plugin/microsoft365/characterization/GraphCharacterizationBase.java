@@ -1,5 +1,6 @@
 package io.kestra.plugin.microsoft365.characterization;
 
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.runners.RunContext;
@@ -17,7 +18,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -61,11 +65,11 @@ abstract class GraphCharacterizationBase {
         return wm.baseUrl() + "/v1.0";
     }
 
-    static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder json(int status, String body) {
+    static ResponseDefinitionBuilder json(int status, String body) {
         return aResponse().withStatus(status).withHeader("Content-Type", "application/json").withBody(body);
     }
 
-    static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder binary(String body) {
+    static ResponseDefinitionBuilder binary(String body) {
         return aResponse().withStatus(200).withHeader("Content-Type", "application/octet-stream").withBody(body);
     }
 
@@ -101,9 +105,9 @@ abstract class GraphCharacterizationBase {
     }
 
     // Trigger variables hold dates already rendered in the JVM time zone
-    static java.util.Map<String, Object> utcDates(java.util.Map<String, Object> variables) {
-        var copy = new java.util.HashMap<>(variables);
-        copy.replaceAll((key, value) -> key.endsWith("DateTime") ? java.time.OffsetDateTime.parse((String) value).toInstant().toString() : value);
+    static Map<String, Object> utcDates(Map<String, Object> variables) {
+        var copy = new HashMap<>(variables);
+        copy.replaceAll((key, value) -> key.endsWith("DateTime") ? OffsetDateTime.parse((String) value).toInstant().toString() : value);
         return copy;
     }
 

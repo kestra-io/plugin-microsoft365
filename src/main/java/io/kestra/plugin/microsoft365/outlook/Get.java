@@ -1,13 +1,14 @@
 package io.kestra.plugin.microsoft365.outlook;
 
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.Attachment;
-import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Attachment;
+import io.kestra.plugin.microsoft365.graph.Message;
 import io.kestra.plugin.microsoft365.outlook.domain.AttachmentInfo;
 import io.kestra.plugin.microsoft365.outlook.domain.MessageDetail;
 import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
@@ -21,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -102,7 +102,7 @@ public class Get extends AbstractMicrosoftGraphIdentityConnection implements Run
     public Output run (RunContext runContext) throws Exception {
         Logger logger = runContext.logger();
 
-        GraphClient graphClient = this.createGraphClient(runContext);
+        var graphClient = this.createGraphClient(runContext);
 
         String rMsgId = runContext.render(messageId).as(String.class).orElseThrow();
         String rUser = userEmail != null ? runContext.render(userEmail).as(String.class).orElse(null) : null;

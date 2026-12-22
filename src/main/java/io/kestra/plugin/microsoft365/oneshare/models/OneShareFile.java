@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.oneshare.models;
 
-import io.kestra.plugin.microsoft365.graph.DriveItem;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import lombok.Builder;
 import lombok.Getter;
 

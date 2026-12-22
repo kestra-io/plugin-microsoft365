@@ -2,22 +2,20 @@ package io.kestra.plugin.microsoft365.oneshare;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.microsoft.graph.core.requests.GraphClientFactory;
-import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
-import io.kestra.plugin.microsoft365.graph.Page;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import com.microsoft.kiota.ApiExceptionBuilder;
+import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.triggers.StatefulTriggerService;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
+import io.kestra.plugin.microsoft365.graph.Page;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
@@ -27,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;

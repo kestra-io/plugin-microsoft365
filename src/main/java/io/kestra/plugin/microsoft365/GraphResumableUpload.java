@@ -7,9 +7,9 @@ import com.microsoft.graph.core.requests.BaseGraphRequestAdapter;
 import com.microsoft.graph.core.tasks.LargeFileUploadTask;
 import com.microsoft.kiota.HttpMethod;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 
 import java.io.InputStream;
 import java.time.OffsetDateTime;

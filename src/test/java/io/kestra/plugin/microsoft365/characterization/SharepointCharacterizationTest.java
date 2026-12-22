@@ -6,9 +6,12 @@ import io.kestra.plugin.microsoft365.sharepoint.Create;
 import io.kestra.plugin.microsoft365.sharepoint.Delete;
 import io.kestra.plugin.microsoft365.sharepoint.Download;
 import io.kestra.plugin.microsoft365.sharepoint.Export;
+import io.kestra.plugin.microsoft365.sharepoint.List;
 import io.kestra.plugin.microsoft365.sharepoint.Move;
 import io.kestra.plugin.microsoft365.sharepoint.Upload;
 import org.junit.jupiter.api.Test;
+
+import java.net.URI;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static io.kestra.plugin.microsoft365.characterization.DriveCharacterizationTest.ITEM;
@@ -85,7 +88,7 @@ class SharepointCharacterizationTest extends GraphCharacterizationBase {
             "GET /v1.0/drives/d1/items/item-1",
             "GET /v1.0/drives/d1/items/item-1/content?$format=pdf"
         );
-        assertThat(read(runContext, java.net.URI.create(downloaded.getUri())), is("content"));
+        assertThat(read(runContext, URI.create(downloaded.getUri())), is("content"));
         assertThat(downloaded.getItemId(), is("item-1"));
         assertThat(downloaded.getName(), is("report.docx"));
         assertThat(downloaded.getSize(), is(5000000000L));
@@ -96,11 +99,80 @@ class SharepointCharacterizationTest extends GraphCharacterizationBase {
     }
 
     @Test
+    void moveWithoutNewName() throws Exception {
+        wm.stubFor(patch(anyUrl()).willReturn(json(200, ITEM)));
+
+        var moved = Move.builder().id(IdUtils.create()).type(Move.class.getName())
+            .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
+            .siteId(Property.ofValue("s1")).driveId(Property.ofValue("d1")).itemId(Property.ofValue("item-1"))
+            .destinationParentId(Property.ofValue("parent-1"))
+            .build().run(runContext());
+
+        assertRequests("PATCH /v1.0/drives/d1/items/item-1");
+        assertJson(body("PATCH", "/v1.0"), "{\"@odata.type\":\"#microsoft.graph.driveItem\",\"parentReference\":{\"id\":\"parent-1\"}}");
+        assertOutput(moved, "{\"itemId\":\"item-1\",\"itemName\":\"report.docx\",\"parentId\":\"parent-1\",\"webUrl\":\"https://example.com/report.docx\"}");
+    }
+
+    @Test
+    void exportByItemPath() throws Exception {
+        wm.stubFor(get(anyUrl()).willReturn(json(200, ITEM)));
+        wm.stubFor(get(urlPathMatching(".*/content")).willReturn(binary("content")));
+        var runContext = runContext();
+
+        var exported = Export.builder().id(IdUtils.create()).type(Export.class.getName())
+            .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
+            .siteId(Property.ofValue("s1")).driveId(Property.ofValue("d1")).itemPath(Property.ofValue("/dir/a b.docx"))
+            .format(Property.ofValue(Export.FormatType.PDF))
+            .build().run(runContext);
+
+        assertRequests(
+            "GET /v1.0/drives/d1/items/root%3A%2Fdir%2Fa%20b.docx%3A",
+            "GET /v1.0/drives/d1/items/item-1/content?$format=pdf"
+        );
+        assertThat(read(runContext, URI.create(exported.getUri())), is("content"));
+        assertThat(exported.getItemId(), is("item-1"));
+        assertThat(exported.getName(), is("report.pdf"));
+    }
+
+    @Test
+    void exportToHtml() throws Exception {
+        wm.stubFor(get(anyUrl()).willReturn(json(200, ITEM)));
+        wm.stubFor(get(urlPathMatching(".*/content")).willReturn(binary("<html/>")));
+        var runContext = runContext();
+
+        var exported = Export.builder().id(IdUtils.create()).type(Export.class.getName())
+            .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
+            .siteId(Property.ofValue("s1")).driveId(Property.ofValue("d1")).itemId(Property.ofValue("item-1"))
+            .format(Property.ofValue(Export.FormatType.HTML))
+            .build().run(runContext);
+
+        assertRequests("GET /v1.0/drives/d1/items/item-1", "GET /v1.0/drives/d1/items/item-1/content?$format=html");
+        assertThat(read(runContext, URI.create(exported.getUri())), is("<html/>"));
+        assertThat(exported.getName(), is("report.html"));
+        assertThat(exported.getFormat(), is("html"));
+    }
+
+    @Test
+    void createEmptyFile() throws Exception {
+        wm.stubFor(put(anyUrl()).willReturn(json(201, ITEM)));
+
+        var created = Create.builder().id(IdUtils.create()).type(Create.class.getName())
+            .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
+            .siteId(Property.ofValue("s1")).driveId(Property.ofValue("d1"))
+            .parentId(Property.ofValue("root")).name(Property.ofValue("empty.txt"))
+            .build().run(runContext());
+
+        assertRequests("PUT /v1.0/drives/d1/items/root%3A%2Fempty.txt%3A/content");
+        assertThat(body("PUT", "/v1.0"), is(""));
+        assertOutput(created, "{\"itemId\":\"item-1\",\"itemName\":\"report.docx\",\"webUrl\":\"https://example.com/report.docx\"}");
+    }
+
+    @Test
     void list() throws Exception {
         wm.stubFor(get(urlPathEqualTo("/v1.0/sites/s1/drives")).willReturn(json(200, "{\"value\":[{\"id\":\"d1\",\"name\":\"Documents\"}]}")));
         wm.stubFor(get(urlPathEqualTo("/v1.0/drives/d1/items/root/children")).willReturn(json(200, "{\"value\":[%s]}".formatted(ITEM))));
 
-        var output = io.kestra.plugin.microsoft365.sharepoint.List.builder().id(IdUtils.create()).type("list")
+        var output = List.builder().id(IdUtils.create()).type("list")
             .tenantId(Property.ofValue("t")).clientId(Property.ofValue("c")).clientSecret(Property.ofValue("s"))
             .siteId(Property.ofValue("s1"))
             .build().run(runContext());

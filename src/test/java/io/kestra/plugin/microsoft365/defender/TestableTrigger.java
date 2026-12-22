@@ -1,7 +1,7 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 

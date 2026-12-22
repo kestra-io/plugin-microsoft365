@@ -1,14 +1,6 @@
 package io.kestra.plugin.microsoft365.outlook;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
-import io.kestra.plugin.microsoft365.GraphRedirect;
-import io.kestra.plugin.microsoft365.ProxySupport;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.mockito.MockedStatic;
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.conditions.ConditionContext;
 import io.kestra.core.models.executions.Execution;
@@ -16,22 +8,30 @@ import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
-import java.util.Map;
+import io.kestra.plugin.microsoft365.GraphRedirect;
+import io.kestra.plugin.microsoft365.ProxySupport;
 import jakarta.inject.Inject;
 import jakarta.validation.Validator;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.mockito.MockedStatic;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
 
 /**
  * Unit test for the Outlook "MailReceivedTrigger" trigger.
- * This test mocks GraphServiceClient and related builders to avoid real network calls.
+ * Graph is served by WireMock to avoid real network calls.
  */
 @KestraTest
 class MailReceivedTriggerTest {

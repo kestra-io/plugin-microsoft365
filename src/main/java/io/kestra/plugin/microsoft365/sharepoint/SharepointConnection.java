@@ -1,14 +1,16 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
 
-import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
-import io.kestra.plugin.microsoft365.GraphClient;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.http.client.configurations.ProxyConfiguration;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.ProxySupport;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
@@ -16,8 +18,6 @@ import lombok.Getter;
 
 import java.util.Objects;
 import java.util.Optional;
-import io.kestra.core.models.annotations.PluginProperty;
-import io.kestra.plugin.microsoft365.ProxySupport;
 
 @Getter
 @Builder

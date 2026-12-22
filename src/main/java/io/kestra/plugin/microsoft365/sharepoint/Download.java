@@ -1,23 +1,22 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
-import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
 import com.microsoft.kiota.ApiException;
-
-import io.kestra.plugin.microsoft365.GraphDownloadErrors;
+import com.microsoft.kiota.HttpMethod;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.GraphDownloadErrors;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
 import java.io.InputStream;
 import java.net.URI;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -87,7 +86,7 @@ public class Download extends AbstractSharepointTask implements RunnableTask<Dow
     @Override
     public Output run(RunContext runContext) throws Exception {
         SharepointConnection connection = this.connection(runContext);
-        GraphClient client = connection.createClient(runContext);
+        var client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String itemRef;

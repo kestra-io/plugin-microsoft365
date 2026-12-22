@@ -1,11 +1,11 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import com.microsoft.graph.core.requests.GraphClientFactory;
-import io.kestra.plugin.microsoft365.GraphClient;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.microsoft.graph.core.requests.GraphClientFactory;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.plugin.microsoft365.GraphClient;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.extension.RegisterExtension;
 

@@ -1,15 +1,17 @@
 
 package io.kestra.plugin.microsoft365.outlook;
 
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.Message;
-import io.kestra.plugin.microsoft365.graph.Page;
+import io.kestra.core.junit.annotations.KestraTest;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import io.kestra.core.utils.IdUtils;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.Message;
+import io.kestra.plugin.microsoft365.graph.Page;
 import io.kestra.plugin.microsoft365.outlook.utils.GraphMailUtils;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -21,9 +23,6 @@ import java.util.Collections;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
-
-import io.kestra.core.junit.annotations.KestraTest;
-import jakarta.inject.Inject;
 
 @KestraTest
 public class ListTest {

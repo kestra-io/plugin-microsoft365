@@ -1,27 +1,27 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.microsoft.graph.core.models.UploadResult;
 import com.microsoft.graph.core.models.UploadSession;
 import com.microsoft.graph.core.tasks.LargeFileUploadTask;
 import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
+import io.kestra.plugin.microsoft365.GraphClient;
 import io.kestra.plugin.microsoft365.GraphResumableUpload;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
-import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -206,7 +206,7 @@ public class Upload extends AbstractSharepointTask implements RunnableTask<Uploa
         }
 
         SharepointConnection connection = this.connection(runContext);
-        GraphClient client = connection.createClient(runContext);
+        var client = connection.createClient(runContext);
         String driveId = connection.getDriveId(runContext, client);
 
         String itemPath = rParentId + ":/" + rTo + ":";

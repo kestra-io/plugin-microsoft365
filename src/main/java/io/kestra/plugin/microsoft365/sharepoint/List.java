@@ -1,17 +1,18 @@
 package io.kestra.plugin.microsoft365.sharepoint;
 
 import com.microsoft.kiota.HttpMethod;
-import io.kestra.plugin.microsoft365.GraphClient;
-import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Metric;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.executions.metrics.Counter;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.models.tasks.common.FetchType;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
+import io.kestra.plugin.microsoft365.GraphClient;
+import io.kestra.plugin.microsoft365.graph.DriveItem;
 import io.kestra.plugin.microsoft365.sharepoint.models.Item;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -26,7 +27,6 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Objects;
-import io.kestra.core.models.annotations.PluginProperty;
 
 @SuperBuilder
 @ToString
@@ -118,7 +118,7 @@ public class List extends AbstractSharepointTask implements RunnableTask<List.Ou
 
         // Establish SharePoint connection and client
         SharepointConnection connection = this.connection(runContext);
-        GraphClient graphClient = connection.createClient(runContext);
+        var graphClient = connection.createClient(runContext);
 
         String siteId = connection.getSiteId(runContext);
         String driveId = connection.getDriveId(runContext, graphClient);

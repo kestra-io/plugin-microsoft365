@@ -1,10 +1,10 @@
 package io.kestra.plugin.microsoft365.teams.adaptivecards;
 
-import java.util.Map;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import io.kestra.core.serializers.JacksonMapper;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**

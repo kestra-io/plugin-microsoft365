@@ -1,6 +1,7 @@
 package io.kestra.plugin.microsoft365.characterization;
 
 import io.kestra.core.models.property.Property;
+import io.kestra.core.serializers.JacksonMapper;
 import io.kestra.core.utils.IdUtils;
 import io.kestra.core.utils.TestsUtils;
 import io.kestra.plugin.microsoft365.outlook.Get;
@@ -10,6 +11,7 @@ import io.kestra.plugin.microsoft365.teams.adaptivecards.SendToUser;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -96,10 +98,10 @@ class MailTeamsCharacterizationTest extends GraphCharacterizationBase {
             var execution = trigger.evaluate(context.getKey(), context.getValue()).orElseThrow();
 
             @SuppressWarnings("unchecked")
-            var messages = (List<java.util.Map<String, Object>>) execution.getTrigger().getVariables().get("messages");
+            var messages = (List<Map<String, Object>>) execution.getTrigger().getVariables().get("messages");
             var message = utcDates(messages.getFirst());
             @SuppressWarnings("unchecked")
-            var attachments = (List<java.util.Map<String, Object>>) message.remove("attachments");
+            var attachments = (List<Map<String, Object>>) message.remove("attachments");
             assertThat(attachments.size(), is(2));
             assertThat(attachments.getFirst().containsKey("uri"), is(true));
             assertThat(attachments.getLast().containsKey("uri"), is(false));
@@ -128,7 +130,7 @@ class MailTeamsCharacterizationTest extends GraphCharacterizationBase {
             .from(Property.ofValue("from@example.com")).to(Property.ofValue(List.of("to@example.com")))
             .cc(Property.ofValue(List.of("cc@example.com"))).bcc(Property.ofValue(List.of("bcc@example.com")))
             .subject(Property.ofValue("Subject")).body(Property.ofValue("<p>Body</p>"))
-            .attachments(Property.ofValue(List.of(java.util.Map.of("name", "a.txt", "uri", uri, "contentType", "text/plain"))))
+            .attachments(Property.ofValue(List.of(Map.of("name", "a.txt", "uri", uri, "contentType", "text/plain"))))
             .build().run(runContext);
 
         assertRequests("POST /v1.0/users/from%40example.com/sendMail");
@@ -178,7 +180,7 @@ class MailTeamsCharacterizationTest extends GraphCharacterizationBase {
     }
 
     private static void assertCardBody(String body) throws Exception {
-        var tree = io.kestra.core.serializers.JacksonMapper.ofJson().readTree(body);
+        var tree = JacksonMapper.ofJson().readTree(body);
         var id = tree.at("/attachments/0/id").asText();
         assertJson(body, """
             {"body":{"contentType":"html","content":"<attachment id=\\"%1$s\\"></attachment>"},

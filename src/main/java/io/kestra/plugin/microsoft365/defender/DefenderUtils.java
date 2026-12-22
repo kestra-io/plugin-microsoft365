@@ -1,22 +1,22 @@
 package io.kestra.plugin.microsoft365.defender;
 
-import io.kestra.plugin.microsoft365.GraphApiException;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.util.LinkedHashMap;
 import com.microsoft.kiota.ApiException;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.FileSerde;
+import io.kestra.plugin.microsoft365.GraphApiException;
 import reactor.core.publisher.Flux;
 
 import java.io.BufferedWriter;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URI;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,7 +29,6 @@ final class DefenderUtils {
     private DefenderUtils() {
     }
 
-    /** Converts a Graph SDK model into a map with the Graph JSON field names, for Pebble expressions and ION files. */
     /** An alert or incident as task output: no null fields, no top-level {@code @odata.type}, dates in one format. */
     static Map<String, Object> toMap(Map<String, Object> resource) {
         if (resource == null) {
