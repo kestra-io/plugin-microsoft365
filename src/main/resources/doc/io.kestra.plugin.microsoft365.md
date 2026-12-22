@@ -1,6 +1,6 @@
 # How to use the Microsoft 365 plugin
 
-Interact with Microsoft Teams, OneDrive, SharePoint, Outlook, and Dynamics 365 from Kestra flows.
+Interact with Microsoft Teams, OneDrive, SharePoint, Outlook, Defender, Dynamics 365 and any Microsoft Graph endpoint from Kestra flows.
 
 ## Authentication
 
@@ -9,6 +9,8 @@ Interact with Microsoft Teams, OneDrive, SharePoint, Outlook, and Dynamics 365 f
 **OneDrive, SharePoint, and Outlook** tasks authenticate via Microsoft Graph API using an Azure AD app registration. Set `tenantId`, `clientId`, and `clientSecret` on each task (or use `pemCertificate` instead of `clientSecret` for certificate-based auth).
 
 **Defender** tasks (`defender.*`) use the same Microsoft Graph app registration with application permissions: `SecurityAlert.Read.All` or `SecurityAlert.ReadWrite.All` for alerts, `SecurityIncident.Read.All` or `SecurityIncident.ReadWrite.All` for incidents, and `ThreatHunting.Read.All` for advanced hunting. Grant admin consent after adding them.
+
+**Generic Graph** tasks (`graph.Request`, `graph.Batch`) use the same app registration and credentials. Grant the application permissions of the endpoints you call, with admin consent. The token is cached and renewed by the Graph SDK, so long paginations and large batches never fail on an expired token.
 
 **Dynamics 365 Dataverse and Business Central** tasks use the same Azure AD app registration pattern — set `tenantId`, `clientId`, and `clientSecret` (or `pemCertificate`). Grant the service principal the `Dynamics CRM user` permission for Dataverse tasks, or the `Financials.ReadWrite.All` permission for Business Central tasks.
 
@@ -31,6 +33,12 @@ Both `adaptivecards` tasks need DELEGATED (acting-as-user) authentication: set `
 `defender` tasks work with Microsoft Defender XDR through the Microsoft Graph security API. `defender.ListAlerts` and `defender.ListIncidents` list alerts and incidents with an optional raw OData `filter` plus `severity` and `status` shortcuts, `top` (1 to 2000, default `100`) and `fetchType` (`FETCH`, `FETCH_ONE` or `STORE`, default `FETCH`). `ListIncidents` can also `expandAlerts`. `defender.GetAlert` and `defender.GetIncident` read one item by ID. `defender.UpdateAlert` sets `status`, `classification`, `determination` or `assignedTo`. `defender.UpdateIncident` also takes `customTags` and a `comment`, which is added with a separate call. Closed-set properties use enums such as `HIGH`, `IN_PROGRESS` and `FALSE_POSITIVE`, mapped to the Microsoft Graph wire values automatically. Only the properties you set are sent.
 
 `defender.HuntingQuery` runs a KQL advanced hunting `query` over `timespan` (default `P7D`) and returns typed rows plus the query `schema`, stored in internal storage by default (`fetchType: STORE`). Validate inputs interpolated into KQL. The device-name example uses an input `validator` that rejects quotes and other query syntax.
+
+`graph` tasks call any Microsoft Graph endpoint not covered by a dedicated task. `graph.Request` sends one request: set `method` (default `GET`), `path` (e.g. `/users` or `/groups/{id}/members`), and optionally `queryParameters` (OData `$filter`, `$select`, `$top`...), `headers` and `body`. It follows `@odata.nextLink` pagination (`fetchAllPages`, default `true`) up to `maxItems`, and outputs the items as `rows`, `row` or an ION file `uri` depending on `fetchType`. A delta query (e.g. `/users/delta`) exposes `deltaLink`: pass it as `path` in the next run to get only the changes. Non-JSON responses such as file contents are stored as a file. The response headers are exposed as `headers`, with lower-case names: a long-running operation answered with HTTP 202, such as a team creation, is followed with `{{ outputs.create.headers.location[0] }}`. Set `apiVersion: BETA` to call the beta endpoint.
+
+`graph.Batch` sends any number of requests through JSON batching (`$batch`). Set `from` to a list of requests (`id`, `method`, `url`, `headers`, `body`, `dependsOn`), a JSON string or the URI of an ION file. With `requestTemplate`, `from` holds plain items and the template builds one request per item, with the item available as `row`. The task splits the requests into batches of `batchSize` (at most 20), sends up to `concurrency` batches in parallel, and gives each group of requests linked by `dependsOn` its own batch. It resends throttled requests after their `Retry-After` delay up to `maxRetries` times, and fetches the next pages of collection responses. With `failOnError: true` (default) the task stops at the first request that failed for good. With `false`, check the `status` of each response before using its `body`.
+
+Both tasks retry HTTP 429 for every method and HTTP 503 and 504 only for `GET` by default, so a write never runs twice. Set `retryMode: TRANSIENT_ERRORS` to also retry writes when they can safely run twice.
 
 `dynamics365.dataverse` tasks interact with the Dataverse Web API (OData v9.2) — all require `orgUrl` (your Dataverse organization URL, e.g. `https://myorg.api.crm.dynamics.com`). `dataverse.Query` fetches entity records — set `entitySetName` (required); optionally set `filter` (OData `$filter` expression), `select` (comma-separated fields), `top` (default `100`), and `fetchType` (`FETCH`, `FETCH_ONE`, or `STORE`, default `FETCH`). `dataverse.Upsert` creates or updates a record by GUID — set `entitySetName`, `recordId`, and `record` (a map of field values, all required). `dataverse.Delete` permanently removes a record — set `entitySetName` and `recordId` (both required).
 

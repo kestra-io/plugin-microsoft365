@@ -3,7 +3,7 @@
 ## What
 
 - Provides plugin components under `io.kestra.plugin.microsoft365`.
-- Covers Microsoft Graph-based integrations for Outlook, OneShare and SharePoint file operations, Teams notifications, and Microsoft Defender XDR alerts, incidents and advanced hunting.
+- Covers generic Microsoft Graph API calls (`graph.Request` with pagination, `graph.Batch` with JSON batching) and Microsoft Graph-based integrations for Outlook, OneShare and SharePoint file operations, Teams notifications, and Microsoft Defender XDR alerts, incidents and advanced hunting.
 - Includes classes such as `Send`, `MailReceivedTrigger`, `Upload`, `Trigger`, and `TeamsIncomingWebhook`.
 
 ## Why
@@ -34,6 +34,8 @@ Infrastructure dependencies (Docker Compose services):
 - `io.kestra.plugin.microsoft365.defender.Trigger`
 - `io.kestra.plugin.microsoft365.defender.UpdateAlert`
 - `io.kestra.plugin.microsoft365.defender.UpdateIncident`
+- `io.kestra.plugin.microsoft365.graph.Batch`
+- `io.kestra.plugin.microsoft365.graph.Request`
 - `io.kestra.plugin.microsoft365.oneshare.Create`
 - `io.kestra.plugin.microsoft365.oneshare.Delete`
 - `io.kestra.plugin.microsoft365.oneshare.Download`
