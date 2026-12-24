@@ -65,8 +65,8 @@ dependencies {
         exclude group: 'com.fasterxml.jackson.datatype', module: 'jackson-datatype-guava'
     }
     // runtime scope in microsoft-graph-core, needed to compile GraphClient
-    implementation 'com.microsoft.kiota:microsoft-kiota-http-okHttp:1.9.2'
-    implementation 'com.microsoft.kiota:microsoft-kiota-serialization-json:1.9.2'
+    implementation 'com.microsoft.kiota:microsoft-kiota-http-okHttp:1.11.1'
+    implementation 'com.microsoft.kiota:microsoft-kiota-serialization-json:1.11.1'
 }
 
 // javax.xml.stream is part of the JDK (java.xml module) since Java 6, and stax-api 1.0-2 declares a GPL license
@@ -116,7 +116,7 @@ dependencies {
     testImplementation group: 'com.devskiller.friendly-id', name: 'friendly-id'
     testImplementation "org.mockito:mockito-core:5.25.0"
     testImplementation "org.mockito:mockito-junit-jupiter:5.25.0"
-    testImplementation "org.wiremock:wiremock-jetty12:3.13.2"
+    testImplementation "org.wiremock:wiremock-jetty12:3.13.3"
     testImplementation "org.bouncycastle:bcpkix-jdk18on"
 }
 
